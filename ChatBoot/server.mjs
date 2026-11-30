@@ -1,9 +1,11 @@
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
-import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { sameSecret, verifyWebhook } from './scripts/verificar-webhook.mjs';
+import { createTracking, trackingInvoice, trackingPrompt } from './scripts/rastrear-pedido.mjs';
 
 const env = process.env;
 const demo = process.argv.includes('--demo');
@@ -101,14 +103,19 @@ const routes = {
   1: 'Vou encaminhar você para o WhatsApp responsável pelo atendimento de uniformes da Educação Adventista, no número +55 24 98141-9394.\nhttps://wa.me/5524981419394',
   2: 'Vou encaminhar você para o WhatsApp responsável pelos produtos personalizados, no número +55 24 98101-9000. Envie para esse número fotos de referência de como você quer que seu pedido fique.\nhttps://wa.me/5524981019000',
   3: 'Entre em contato com o Departamento Pessoal pelo WhatsApp +55 24 99395-6947. Informe a área ou função de interesse, suas habilidades e experiências. Envie seu currículo junto com a mensagem.\nhttps://wa.me/5524993956947',
-  4: 'Para rastrear seu pedido, envie aqui o número da Nota Fiscal (NF) e o CNPJ que consta na nota.',
+  4: trackingPrompt,
   5: 'Vou encaminhar sua conversa para a equipe. Se quiser, me conte brevemente o que você precisa.',
 };
-const defaultKnowledge = 'A Natu Vale atende pedidos de uniformes e produtos personalizados. O pedido mínimo de produção informado no site é de 100 a 200 peças, conforme o modelo. O prazo médio de produção é de 45 a 60 dias, conforme o volume e a complexidade. Valores, disponibilidade e datas específicas devem ser confirmados pela equipe. Para rastrear um pedido, a equipe precisa do número da NF e do CNPJ que consta na nota (opção 4).';
+const defaultKnowledge = 'A Natu Vale atende pedidos de uniformes e produtos personalizados. O pedido mínimo de produção informado no site é de 100 a 200 peças, conforme o modelo. O prazo médio de produção é de 45 a 60 dias, conforme o volume e a complexidade. Valores, disponibilidade e datas específicas devem ser confirmados pela equipe. Para rastrear um pedido, o cliente pode usar a opção 4 ou informar o número da NF.';
+const lookUpShipment = createTracking(env);
+const trackingAttempts = new Map();
 const aiModel = env.NATUS_AI_MODEL?.trim();
 const readAutomation = () => {
   const stored = settingsDb.prepare('SELECT config FROM automation_settings WHERE id = 1').get();
-  return stored ? JSON.parse(stored.config) : { manual: routes, enabled: false, knowledge: defaultKnowledge };
+  if (!stored) return { manual: routes, enabled: false, knowledge: defaultKnowledge };
+  const automation = JSON.parse(stored.config);
+  if (/\bcnpj\b/i.test(automation.manual?.[4] ?? '')) automation.manual[4] = trackingPrompt;
+  return automation;
 };
 
 async function generateAnswer(id, knowledge) {
@@ -184,10 +191,38 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     }
   }
   if (previous?.status === 'humano' || (previous?.option === 5 && previous.status === 'pendente')) return;
-  if (previous?.option === 4 && previous.status === 'pendente') {
-    if (previous.step === 1) {
-      db.prepare('UPDATE chats SET step = 2, alert = 1 WHERE id = ?').run(id);
-      await send(id, 'Recebi sua mensagem. A equipe pode consultar o rastreamento com o número da NF e o CNPJ.');
+  const inTracking = previous?.option === 4 && previous.status === 'pendente';
+  const invoice = trackingInvoice(body);
+  if (invoice) {
+    if (!inTracking) {
+      db.prepare("UPDATE chats SET option = 4, status = 'pendente', owner = NULL, reminder = 0, alert = 0, step = 1 WHERE id = ?").run(id);
+    }
+    let result;
+    try {
+      if (demo) {
+        if (invoice === '6000') result = 'NF 6000 · Transportadora de demonstração\nÚltima atualização: pedido em trânsito.\nPrevisão de entrega: 03/12/2026 (simulação).';
+      } else {
+        const recent = trackingAttempts.get(id);
+        const attempt = recent?.until > now() ? recent : { count: 0, until: now() + 60 * 60 * 1000 };
+        if (attempt.count < 5) {
+          attempt.count++;
+          trackingAttempts.set(id, attempt);
+          result = await lookUpShipment(invoice);
+        }
+      }
+    } catch (error) {
+      console.error(`Falha na leitura de rastreamento${error.code ? ` (${error.code})` : ''}.`);
+    }
+    await send(id, result || `Não consegui confirmar o rastreamento da NF ${invoice} automaticamente. Vou encaminhar a consulta à equipe.`);
+    db.prepare('UPDATE chats SET step = ?, alert = ? WHERE id = ?').run(result ? 1 : 2, result ? 0 : 1, id);
+    return;
+  }
+  if (inTracking) {
+    if (choice === '5' || /\batendente\b/i.test(choice)) {
+      await send(id, readAutomation().manual[5] || routes[5]);
+      db.prepare('UPDATE chats SET option = 5, step = 0, alert = 1 WHERE id = ?').run(id);
+    } else if (previous.step !== 2) {
+      await send(id, trackingPrompt);
     }
     return;
   }
@@ -257,8 +292,6 @@ async function readBody(req) {
   return Buffer.concat(chunks);
 }
 
-const digest = value => createHash('sha256').update(value).digest();
-const same = (left, right) => timingSafeEqual(digest(left), digest(right));
 
 function contactName(value) {
   if (typeof value !== 'string') return '';
@@ -286,16 +319,11 @@ function syncSavedContacts(states) {
 
 async function webhook(req, res, path) {
   if (demo || !env.META_APP_SECRET || !env.META_VERIFY_TOKEN || !env.META_PHONE_ID) fail(404, 'Webhook indisponível.');
-  if (req.method === 'GET') {
-    const q = path.searchParams;
-    if (q.get('hub.mode') !== 'subscribe' || !same(q.get('hub.verify_token') || '', env.META_VERIFY_TOKEN)) fail(403, 'Verificação inválida.');
-    res.end(q.get('hub.challenge') || '');
-    return;
-  }
+  if (req.method === 'GET') return verifyWebhook(res, path, env.META_VERIFY_TOKEN);
   if (req.method !== 'POST') fail(405, 'Método inválido.');
   const raw = await readBody(req);
   const signature = 'sha256=' + createHmac('sha256', env.META_APP_SECRET).update(raw).digest('hex');
-  if (!same(req.headers['x-hub-signature-256'] || '', signature)) fail(403, 'Assinatura inválida.');
+  if (!sameSecret(req.headers['x-hub-signature-256'] || '', signature)) fail(403, 'Assinatura inválida.');
   const event = JSON.parse(raw);
   await serial(async () => {
     for (const entry of event.entry || []) {
@@ -480,5 +508,6 @@ createServer(async (req, res) => {
 setInterval(() => {
   for (const [key, session] of sessions) if (session.expiry <= now()) sessions.delete(key);
   for (const [key, attempt] of attempts) if (attempt.until <= now()) attempts.delete(key);
+  for (const [key, attempt] of trackingAttempts) if (attempt.until <= now()) trackingAttempts.delete(key);
   serial(reminders).catch(error => console.error(error.message));
 }, 15000).unref();

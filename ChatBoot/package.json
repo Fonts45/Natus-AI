@@ -1,0 +1,13 @@
+{
+  "name": "natus-chatboot",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "exceljs": "4.4.0"
+  }
+}

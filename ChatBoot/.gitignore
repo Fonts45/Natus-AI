@@ -4,3 +4,4 @@ natus-admin.local.json
 meta.local.env
 natus-launcher.log
 /dados-locais/
+/node_modules/
