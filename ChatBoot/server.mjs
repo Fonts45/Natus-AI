@@ -106,7 +106,7 @@ const interfaceFiles = new Map([
 ]);
 const now = Date.now;
 const get = id => db.prepare('SELECT * FROM chats WHERE id = ?').get(id);
-const menu = 'Olá! Eu sou o Natus, assistente da Natu Vale. Como posso ajudar?\n\n1 — Uniformes\n2 — Produtos personalizados\n3 — Trabalhe Conosco\n4 — Acompanhar pedido\n5 — Falar com um atendente\n\nDigite o número da opção que você quer.';
+const menu = 'Olá! Eu sou o Natus, assistente da Natu Vale. Como posso ajudar?\n\n1 — Uniformes\n2 — Produtos personalizados\n3 — Trabalhe Conosco\n4 — Acompanhar pedido\n5 — Falar com um atendente\n\nVocê pode digitar o número da opção ou escrever o que precisa.';
 const routes = {
   1: 'Vou encaminhar você para o WhatsApp responsável pelo atendimento de uniformes da Educação Adventista, no número +55 24 98141-9394.\nhttps://wa.me/5524981419394',
   2: 'Vou encaminhar você para o WhatsApp responsável pelos produtos personalizados, no número +55 24 98101-9000. Envie para esse número fotos de referência de como você quer que seu pedido fique.\nhttps://wa.me/5524981019000',
@@ -234,17 +234,44 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     }
     return;
   }
-  const option = /^[1-5]$/.test(choice) ? Number(choice) : null;
+  const normalized = choice.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim();
   const automation = readAutomation();
+  const requestedRoute = [
+    [5, /\b(atendente|atendimento humano|falar com (uma pessoa|alguem))\b/],
+    [4, /\b(rastre\w*|acompanhar (meu |o )?pedido|status (do |de |do meu )?pedido|cade (o |meu )?pedido|meu pedido (chega|foi enviado))\b/],
+    [3, /\b(curriculo|vaga[s]?|emprego|trabalhar (com voces|na natu vale)|trabalhe conosco)\b/],
+    [2, /\bpersonalizad[oa]s?\b/],
+    [1, /\buniformes?\b/],
+  ].find(([, pattern]) => pattern.test(normalized))?.[0];
+  if (!/^[1-5]$/.test(choice) && ![3, 4, 5].includes(requestedRoute)) {
+    const asksMinimum = /\b(quantidade minima|pedido minimo|minimo de pecas)\b/.test(normalized);
+    const asksLeadTime = /\b(prazo|quanto tempo|demora)\b/.test(normalized) && /\b(producao|fabricacao|produzir|fabricar|uniformes?|personalizad[oa]s?)\b/.test(normalized);
+    if (asksMinimum || asksLeadTime) {
+      const facts = [];
+      if (asksMinimum) facts.push('O pedido mínimo de produção informado pela Natu Vale varia de 100 a 200 peças, conforme o modelo.');
+      if (asksLeadTime) facts.push('O prazo médio de produção informado é de 45 a 60 dias, conforme o volume e a complexidade. A equipe pode confirmar o prazo do seu pedido.');
+      await send(id, facts.join('\n\n'));
+      return;
+    }
+  }
+  const option = /^[1-5]$/.test(choice) ? Number(choice) : requestedRoute ?? null;
   db.prepare("UPDATE chats SET option = ?, status = ?, owner = NULL, reminder = 0, alert = ?, step = ? WHERE id = ?")
     .run(option, option && option <= 3 ? 'resolvido' : option === 5 ? 'pendente' : 'natus',
       option === 5 ? 1 : 0, option === 4 ? 1 : 0, id);
   if (option === 4) db.prepare("UPDATE chats SET status = 'pendente' WHERE id = ?").run(id);
-  if (option || !automation.enabled) {
+  if (option || /^menu$/.test(normalized) || (!previous || previous.status === 'resolvido') && /^(oi|ola|opa|bom dia|boa tarde|boa noite)$/.test(normalized)) {
     await send(id, automation.manual[option] || menu);
     return;
   }
-  const answer = aiModel ? await generateAnswer(id, automation.knowledge) : null;
+  if (/^(?:(?:oi|ola) )?(?:tudo bem|como vai|oi|ola|opa|bom dia|boa tarde|boa noite)$/.test(normalized)) {
+    await send(id, 'Tudo bem por aqui! Como posso ajudar você hoje?');
+    return;
+  }
+  if (!automation.enabled || !aiModel) {
+    await send(id, 'Pode me contar um pouco mais sobre o que você precisa? Se preferir falar com a equipe, escreva “atendente”. Para ver as opções, digite “menu”.');
+    return;
+  }
+  const answer = await generateAnswer(id, automation.knowledge);
   if (answer) {
     await send(id, answer);
     return;
