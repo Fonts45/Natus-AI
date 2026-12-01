@@ -60,7 +60,13 @@ Inicie o serviço sem `--demo` e configure estas variáveis no ambiente do servi
 | `META_APP_SECRET` | Segredo do aplicativo para validar assinaturas do webhook. |
 | `META_VERIFY_TOKEN` | Token definido pela NVC para verificar o webhook. |
 
-Coloque o serviço atrás de um proxy HTTPS. Cadastre `/webhook` no aplicativo da Meta e assine `messages` e, para atendimento pelo aplicativo com o mesmo número, `smb_message_echoes`. Quando a coexistência e a sincronização da agenda forem autorizadas, assine também `smb_app_state_sync` para receber nomes salvos. O painel usa o nome salvo quando disponível, seguido pelo nome de perfil recebido com a mensagem e pelo número. Os eventos documentados da Meta não fornecem a foto de perfil do cliente. Confirme a configuração de coexistência e as mensagens de teste antes de usar o número em produção. O painel escuta somente em loopback e usa cookies Secure fora da demonstração.
+Coloque o serviço atrás de um proxy HTTPS. Cadastre `/webhook` no aplicativo da Meta e assine `messages` e, para atendimento pelo aplicativo com o mesmo número, `smb_message_echoes`. Quando a coexistência e a sincronização da agenda forem autorizadas, assine também `smb_app_state_sync` para receber nomes salvos. O painel usa o nome salvo quando disponível, seguido pelo nome de perfil recebido com a mensagem e pelo número. Os eventos documentados da Meta não fornecem a foto de perfil do cliente. Confirme a configuração de coexistência e as mensagens de teste antes de usar o número em produção. Fora do Render, o servidor escuta em loopback. O painel usa cookies Secure fora da demonstração.
+
+### Render
+
+Configure um **Web Service** com diretório raiz `ChatBoot`, Node.js 24, build `npm install` e start `npm start`. No Render, o servidor usa a porta `PORT` e escuta em `0.0.0.0`. Fora do Render, o endereço padrão continua local.
+
+Cadastre as cinco variáveis `META_*` da tabela no ambiente do serviço. Em `NATUS_ADMIN_CONFIG`, salve o conteúdo JSON de `dados-locais/natus-admin.local.json` como variável privada. Para preservar o SQLite entre deploys, monte um disco persistente e aponte `NATUS_DATA_DIR` para o caminho de montagem. Cadastre na Meta a URL HTTPS do serviço com `/webhook` ao final.
 
 O histórico de produção fica em `dados-locais/natus.sqlite`. Mantenha o serviço em um processo contínuo para verificar os lembretes e inclua o banco no backup privado. Os anexos aparecem no histórico pelo tipo. Na opção 4, a equipe recebe os dados do cliente no painel para consultar o rastreamento.
 

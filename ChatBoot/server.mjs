@@ -1,14 +1,18 @@
 import { createServer } from 'node:http';
 import { execFile } from 'node:child_process';
 import { createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
 import { sameSecret, verifyWebhook } from './scripts/verificar-webhook.mjs';
 import { createTracking, trackingInvoice, trackingPrompt } from './scripts/rastrear-pedido.mjs';
 
 const env = process.env;
 const demo = process.argv.includes('--demo');
+const render = !demo && env.RENDER === 'true';
+const host = render ? '0.0.0.0' : '127.0.0.1';
+const port = Number((render ? env.PORT : env.NATUS_PORT) || (render ? 10000 : 8787));
 const officialNumber = '+55 24 99261-2870';
 const digits = value => String(value ?? '').replace(/\D/g, '');
 const phoneId = env.META_PHONE_ID;
@@ -31,7 +35,12 @@ if (!demo) {
 }
 
 const localData = new URL('./dados-locais/', import.meta.url);
-const db = new DatabaseSync(demo ? ':memory:' : fileURLToPath(new URL('natus.sqlite', localData)));
+const dataDirectory = resolve(env.NATUS_DATA_DIR || fileURLToPath(localData));
+const adminConfig = env.NATUS_ADMIN_CONFIG
+  ? JSON.parse(env.NATUS_ADMIN_CONFIG)
+  : JSON.parse(readFileSync(new URL('natus-admin.local.json', localData), 'utf8'));
+if (!demo) mkdirSync(dataDirectory, { recursive: true });
+const db = new DatabaseSync(demo ? ':memory:' : resolve(dataDirectory, 'natus.sqlite'));
 const settingsDb = demo
   ? new DatabaseSync(fileURLToPath(new URL('natus-demo-settings.sqlite', localData)))
   : db;
@@ -63,7 +72,6 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('chats') WHERE name = 'profile_
   db.exec('ALTER TABLE chats ADD COLUMN profile_name TEXT');
 }
 
-const adminConfig = JSON.parse(readFileSync(new URL('natus-admin.local.json', localData), 'utf8'));
 const admins = Array.isArray(adminConfig) ? adminConfig : [adminConfig];
 const users = demo ? {} : JSON.parse(env.NATUS_USERS || '{}');
 const salt = randomBytes(32);
@@ -366,6 +374,9 @@ createServer(async (req, res) => {
   res.setHeader('X-Frame-Options', 'DENY');
   try {
     const path = new URL(req.url, 'http://localhost');
+    if (req.method === 'GET' && path.pathname === '/healthz') {
+      return res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' }).end('OK');
+    }
     if (path.pathname === '/webhook') return await webhook(req, res, path);
     if (req.method === 'GET' && path.pathname === '/interface') {
       res.writeHead(302, { Location: '/interface/' });
@@ -497,8 +508,8 @@ createServer(async (req, res) => {
     reply(res, error.status || (error instanceof SyntaxError ? 400 : 502),
       { error: error.status ? error.message : error instanceof SyntaxError ? 'Dados inválidos.' : 'Falha na operação. Consulte o servidor.' });
   }
-}).listen(Number(env.NATUS_PORT || 8787), '127.0.0.1', () => {
-  const url = `http://127.0.0.1:${env.NATUS_PORT || 8787}/`;
+}).listen(port, host, () => {
+  const url = render ? `http://${host}:${port}/` : `http://127.0.0.1:${port}/`;
   console.log(`Natus em ${url}`);
   if (process.platform === 'win32' && process.argv.includes('--open')) {
     execFile('explorer.exe', [url], { windowsHide: true });
