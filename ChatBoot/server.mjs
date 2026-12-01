@@ -188,7 +188,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
 
   const choice = body.trim().toLowerCase();
   const normalized = choice.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim();
-  const closing = /^(?:(?:oi|ola|bom dia|boa tarde|boa noite|ok|certo|beleza|entendi|perfeito|ta bom|tudo certo) )*(?:(?:muito )?obrigad[oa]|valeu|agradeco|gratidao)(?: (?:mesmo|pela ajuda|pelo atendimento|pelo retorno|pelas informacoes|por tudo|bom dia|boa tarde|boa noite))*$/;
+  const closing = /^(?:(?:nao|oi|ola|bom dia|boa tarde|boa noite|ok|certo|beleza|entendi|perfeito|ta bom|tudo certo) )*(?:(?:muito )?obrigad[oa]|valeu|agradeco|gratidao)(?: (?:mesmo|pela ajuda|pelo atendimento|pelo retorno|pelas informacoes|por tudo|bom dia|boa tarde|boa noite))*$/;
   if (closing.test(normalized)) {
     await send(id, 'Estamos a disposição!!');
     db.prepare("UPDATE chats SET status = 'resolvido', option = NULL, owner = NULL, reminder = 0, alert = 0, step = 0 WHERE id = ?").run(id);
@@ -196,7 +196,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   }
   const wantsMenu = /^(?:menu|(?:quero )?voltar (?:ao|pro|para o) menu)$/.test(normalized);
   const waitingForAgent = previous?.option === 5 && previous.status === 'pendente';
-  if (previous?.reminder === 1 && previous.status !== 'resolvido') {
+  if (demo && previous?.reminder === 1 && previous.status !== 'resolvido') {
     if (choice === 'sim' || choice === 'não' || choice === 'nao') {
       if (choice === 'sim') {
         await send(id, 'Obrigado pelo retorno! Seu atendimento foi encerrado.');
@@ -383,6 +383,7 @@ async function webhook(req, res, path) {
           continue;
         }
         const manual = change.field === 'smb_message_echoes';
+        if (!manual && change.field !== 'messages') continue;
         const profiles = new Map();
         if (!manual && Array.isArray(change.value.contacts)) {
           for (const contact of change.value.contacts) {
@@ -393,13 +394,16 @@ async function webhook(req, res, path) {
         }
         for (const message of (manual ? change.value.message_echoes : change.value.messages) || []) {
           const id = manual ? message.to : message.from;
-          if (!message.id || !/^\d{7,20}$/.test(id)) continue;
-          if (db.prepare('SELECT 1 FROM received WHERE id = ?').get(message.id)) continue;
+          if (typeof message.id !== 'string' || !message.id || !/^\d{7,20}$/.test(id)) continue;
+          if (!manual && ['reaction', 'system', 'unsupported'].includes(message.type)) continue;
           const body = message.interactive?.button_reply?.id || message.text?.body || `[${message.type || 'Anexo'}]`;
           const timestamp = Number(message.timestamp) * 1000;
-          const at = Number.isSafeInteger(timestamp) && timestamp > 0 && timestamp <= now() + 300000 ? timestamp : now();
+          const receivedAt = now();
+          if (!manual && (!Number.isSafeInteger(timestamp) || timestamp < receivedAt - 120000 || timestamp > receivedAt + 300000)) continue;
+          const at = Number.isSafeInteger(timestamp) && timestamp > 0 && timestamp <= receivedAt + 300000 ? timestamp : receivedAt;
+          // A retried webhook must not trigger another outbound reply, even after a send error.
+          if (!db.prepare('INSERT OR IGNORE INTO received VALUES (?)').run(message.id).changes) continue;
           await incoming(id, body, manual, profiles.get(id) || null, at);
-          db.prepare('INSERT INTO received VALUES (?)').run(message.id);
         }
       }
     }
@@ -559,5 +563,5 @@ setInterval(() => {
   for (const [key, session] of sessions) if (session.expiry <= now()) sessions.delete(key);
   for (const [key, attempt] of attempts) if (attempt.until <= now()) attempts.delete(key);
   for (const [key, attempt] of trackingAttempts) if (attempt.until <= now()) trackingAttempts.delete(key);
-  serial(reminders).catch(error => console.error(error.message));
+  if (demo) serial(reminders).catch(error => console.error(error.message));
 }, 15000).unref();
