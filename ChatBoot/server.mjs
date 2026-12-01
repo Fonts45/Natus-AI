@@ -187,6 +187,15 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   }
 
   const choice = body.trim().toLowerCase();
+  const normalized = choice.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const closing = /^(?:(?:oi|ola|bom dia|boa tarde|boa noite|ok|certo|beleza|entendi|perfeito|ta bom|tudo certo) )*(?:(?:muito )?obrigad[oa]|valeu|agradeco|gratidao)(?: (?:mesmo|pela ajuda|pelo atendimento|pelo retorno|pelas informacoes|por tudo|bom dia|boa tarde|boa noite))*$/;
+  if (closing.test(normalized)) {
+    await send(id, 'Estamos a disposição!!');
+    db.prepare("UPDATE chats SET status = 'resolvido', option = NULL, owner = NULL, reminder = 0, alert = 0, step = 0 WHERE id = ?").run(id);
+    return;
+  }
+  const wantsMenu = /^(?:menu|(?:quero )?voltar (?:ao|pro|para o) menu)$/.test(normalized);
+  const waitingForAgent = previous?.option === 5 && previous.status === 'pendente';
   if (previous?.reminder === 1 && previous.status !== 'resolvido') {
     if (choice === 'sim' || choice === 'não' || choice === 'nao') {
       if (choice === 'sim') {
@@ -198,8 +207,8 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       return;
     }
   }
-  if (previous?.status === 'humano' || (previous?.option === 5 && previous.status === 'pendente')) return;
-  const inTracking = previous?.option === 4 && previous.status === 'pendente';
+  if (previous?.status === 'humano') return;
+  const inTracking = !wantsMenu && previous?.option === 4 && previous.status === 'pendente';
   const invoice = trackingInvoice(body);
   if (invoice) {
     if (!inTracking) {
@@ -234,7 +243,6 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     }
     return;
   }
-  const normalized = choice.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim();
   const automation = readAutomation();
   const requestedRoute = [
     [5, /\b(atendente|atendimento humano|falar com (uma pessoa|alguem))\b/],
@@ -243,6 +251,11 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     [2, /\bpersonalizad[oa]s?\b/],
     [1, /\buniformes?\b/],
   ].find(([, pattern]) => pattern.test(normalized))?.[0];
+  const option = /^[1-5]$/.test(choice) ? Number(choice) : requestedRoute ?? null;
+  if (waitingForAgent && !wantsMenu && (option === null || option === 5)) {
+    await send(id, 'Recebi sua mensagem. Você está na fila de atendimento e a equipe poderá ver o que você escreveu. Se quiser voltar ao atendimento automático, digite “menu”.');
+    return;
+  }
   if (!/^[1-5]$/.test(choice) && ![3, 4, 5].includes(requestedRoute)) {
     const asksMinimum = /\b(quantidade minima|pedido minimo|minimo de pecas)\b/.test(normalized);
     const asksLeadTime = /\b(prazo|quanto tempo|demora)\b/.test(normalized) && /\b(producao|fabricacao|produzir|fabricar|uniformes?|personalizad[oa]s?)\b/.test(normalized);
@@ -254,12 +267,11 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       return;
     }
   }
-  const option = /^[1-5]$/.test(choice) ? Number(choice) : requestedRoute ?? null;
   db.prepare("UPDATE chats SET option = ?, status = ?, owner = NULL, reminder = 0, alert = ?, step = ? WHERE id = ?")
     .run(option, option && option <= 3 ? 'resolvido' : option === 5 ? 'pendente' : 'natus',
       option === 5 ? 1 : 0, option === 4 ? 1 : 0, id);
   if (option === 4) db.prepare("UPDATE chats SET status = 'pendente' WHERE id = ?").run(id);
-  if (option || /^menu$/.test(normalized) || (!previous || previous.status === 'resolvido') && /^(oi|ola|opa|bom dia|boa tarde|boa noite)$/.test(normalized)) {
+  if (option || wantsMenu || (!previous || previous.status === 'resolvido') && /^(oi|ola|opa|bom dia|boa tarde|boa noite)$/.test(normalized)) {
     await send(id, automation.manual[option] || menu);
     return;
   }
