@@ -106,8 +106,13 @@ const interfaceFiles = new Map([
 ]);
 const now = Date.now;
 const get = id => db.prepare('SELECT * FROM chats WHERE id = ?').get(id);
-const menuRows = ['Uniforme Escolar', 'Produtos Personalizados', 'Trabalhe Conosco', 'Rastrear Pedido', 'Atendimento Humano']
-  .map((title, index) => ({ id: String(index + 1), title }));
+const menuRows = [
+  { id: '1', title: '👕 Uniforme Escolar' },
+  { id: '2', title: '💚 Produtos', description: 'Personalizados' },
+  { id: '3', title: '🌿 Trabalhe Conosco' },
+  { id: '4', title: '🔎 Rastrear Pedido' },
+  { id: '5', title: '👤 Atendimento Humano' },
+];
 const invoiceQuestion = 'Qual seria a *Nota Fiscal* da sua encomenda?';
 const contactCards = {
   1: { name: 'Natu Uniforme Escolar – Laryssa', number: '5524981419394', intro: 'Estou encaminhando o número responsável por essa área:' },
