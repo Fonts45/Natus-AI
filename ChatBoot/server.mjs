@@ -68,6 +68,9 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('messages') WHERE name = 'inter
   db.exec('ALTER TABLE messages ADD COLUMN internal INTEGER NOT NULL DEFAULT 0');
 }
 db.exec('CREATE INDEX IF NOT EXISTS messages_latest ON messages (chat, at DESC, id DESC) WHERE internal = 0');
+if (!db.prepare("SELECT 1 FROM pragma_table_info('chats') WHERE name = 'manual_pause'").get()) {
+  db.exec("ALTER TABLE chats ADD COLUMN manual_pause INTEGER NOT NULL DEFAULT 0; UPDATE chats SET manual_pause = 1 WHERE status = 'humano'");
+}
 if (!db.prepare("SELECT 1 FROM pragma_table_info('chats') WHERE name = 'profile_name'").get()) {
   db.exec('ALTER TABLE chats ADD COLUMN profile_name TEXT');
 }
@@ -194,8 +197,12 @@ async function send(id, body, actor = 'Natus', buttons = false, contact = null, 
   record(id, actor, body);
 }
 
+const humanIdleMs = 20 * 60 * 1000;
+const resumeCommand = body => /^chatbot iniciado\.$/i.test(body.trim());
+const resumeChatbot = id => db.prepare("UPDATE chats SET status = 'natus', manual_pause = 0, option = NULL, owner = NULL, reminder = 0, alert = 0, step = 0 WHERE id = ?").run(id);
+
 async function incoming(id, body, manual = false, profileName = null, at = now()) {
-  const previous = get(id);
+  let previous = get(id);
   const firstContact = !manual && !db.prepare("SELECT 1 FROM messages WHERE chat = ? AND actor = 'Cliente' LIMIT 1").get(id);
   db.prepare(`
     INSERT INTO chats (id, activity, profile_name) VALUES (?, ?, ?)
@@ -204,8 +211,14 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   `).run(id, now(), profileName);
   record(id, manual ? 'WhatsApp Business' : 'Cliente', body, at);
   if (manual) {
-    db.prepare("UPDATE chats SET status = 'humano', owner = COALESCE(owner, 'WhatsApp Business') WHERE id = ?").run(id);
+    if (resumeCommand(body)) resumeChatbot(id);
+    else db.prepare("UPDATE chats SET status = 'humano', manual_pause = 1, owner = COALESCE(owner, 'WhatsApp Business') WHERE id = ?").run(id);
     return;
+  }
+  if (previous?.manual_pause || previous?.status === 'humano') {
+    if (at - previous.activity < humanIdleMs) return;
+    resumeChatbot(id);
+    previous = get(id);
   }
 
   let replied = false;
@@ -243,7 +256,6 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       return;
     }
   }
-  if (previous?.status === 'humano') return;
   const inTracking = !wantsMenu && !/^[1-3]$/.test(choice) && previous?.option === 4 && previous.status === 'pendente';
   const invoice = trackingInvoice(body);
   if (invoice) {
@@ -579,15 +591,16 @@ createServer(async (req, res) => {
       if (chat.status === 'humano' && chat.owner !== session.name && chat.owner !== 'WhatsApp Business') fail(409, 'Outro atendente assumiu esta conversa.');
       if (action === 'claim') {
         if (chat.status === 'resolvido') fail(409, 'Esta conversa já foi encerrada.');
-        db.prepare("UPDATE chats SET status = 'humano', owner = ?, alert = 0 WHERE id = ?").run(session.name, id);
+        db.prepare("UPDATE chats SET status = 'humano', manual_pause = 1, owner = ?, activity = ?, alert = 0 WHERE id = ?").run(session.name, now(), id);
       } else if (action === 'release' && chat.status === 'humano') {
-        db.prepare("UPDATE chats SET status = CASE WHEN option IN (4,5) THEN 'pendente' ELSE 'natus' END, owner = NULL WHERE id = ?").run(id);
+        fail(409, 'Para devolver ao chatbot, envie “Chatbot iniciado.”');
       } else if (action === 'resolve') {
         db.prepare("UPDATE chats SET status = 'resolvido', alert = 0 WHERE id = ?").run(id);
       } else if (action === 'send' && chat.status === 'humano' && chat.owner === session.name) {
         if (typeof body !== 'string' || !body.trim() || body.length > 4096) fail(400, 'Digite uma mensagem de até 4.096 caracteres.');
         await send(id, body.trim(), session.name);
         db.prepare('UPDATE chats SET activity = ?, alert = 0 WHERE id = ?').run(now(), id);
+        if (resumeCommand(body)) resumeChatbot(id);
       } else {
         fail(409, 'A ação não está disponível para esta conversa.');
       }
