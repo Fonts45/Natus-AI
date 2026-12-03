@@ -106,17 +106,20 @@ const interfaceFiles = new Map([
 ]);
 const now = Date.now;
 const get = id => db.prepare('SELECT * FROM chats WHERE id = ?').get(id);
-const menu = 'Como podemos ajudar?\n\n1 — Uniformes escolares\n2 — Produtos personalizados\n3 — Trabalhe Conosco\n4 — Acompanhar pedido\n5 — Falar com um atendente';
+const menuRows = ['Uniforme Escolar', 'Produtos Personalizados', 'Trabalhe Conosco', 'Rastrear Pedido', 'Atendimento Humano']
+  .map((title, index) => ({ id: String(index + 1), title }));
+const invoiceQuestion = 'Qual seria a *Nota Fiscal* da sua encomenda?';
 const contactCards = {
-  1: { name: 'Natu Uniforme Escolar – Laryssa', number: '5524981419394' },
-  2: { name: 'Natu Vale – Produtos Personalizados', number: '5524981019000' },
+  1: { name: 'Natu Uniforme Escolar – Laryssa', number: '5524981419394', intro: 'Estou encaminhando o número responsável por essa área:' },
+  2: { name: 'Natu Vale – Produtos Personalizados', number: '5524981019000', intro: 'Estou encaminhando o número do nosso *Gerente de Produção Personalizada*:' },
+  3: { name: 'Natu Vale – Departamento Pessoal', number: '5524993956947', intro: 'Estou encaminhando o número do nosso *Departamento Pessoal*:' },
 };
 const routes = {
   1: 'Vou encaminhar você para o WhatsApp responsável pelo atendimento de uniformes da Educação Adventista, no número +55 24 98141-9394.\nhttps://wa.me/5524981419394',
   2: 'Vou encaminhar você para o WhatsApp responsável pelos produtos personalizados, no número +55 24 98101-9000. Envie para esse número fotos de referência de como você quer que seu pedido fique.\nhttps://wa.me/5524981019000',
   3: 'Entre em contato com o Departamento Pessoal pelo WhatsApp +55 24 99395-6947. Informe a área ou função de interesse, suas habilidades e experiências. Envie seu currículo junto com a mensagem.\nhttps://wa.me/5524993956947',
-  4: trackingPrompt,
-  5: 'Vou encaminhar sua conversa para a equipe. Se quiser, me conte brevemente o que você precisa.',
+  4: invoiceQuestion,
+  5: 'Já está sendo direcionado. Você será atendido em breve!',
 };
 const defaultKnowledge = 'A Natu Vale atende pedidos de uniformes e produtos personalizados. O pedido mínimo de produção informado no site é de 100 a 200 peças, conforme o modelo. O prazo médio de produção é de 45 a 60 dias, conforme o volume e a complexidade. Valores, disponibilidade e datas específicas devem ser confirmados pela equipe. Para rastrear um pedido, o cliente pode usar a opção 4 ou informar o número da NF.';
 const lookUpShipment = createTracking(env);
@@ -161,13 +164,17 @@ function record(id, actor, body, at = now()) {
   db.prepare('INSERT INTO messages (chat, actor, body, at) VALUES (?, ?, ?, ?)').run(id, actor, body, at);
 }
 
-async function send(id, body, actor = 'Natus', buttons = false, contact = null) {
+async function send(id, body, actor = 'Natus', buttons = false, contact = null, list = false) {
   if (!demo) {
     const payload = contact
       ? { type: 'contacts', contacts: [{
           name: { formatted_name: contact.name, first_name: contact.name },
           phones: [{ phone: `+${contact.number}`, wa_id: contact.number, type: 'WORK' }],
         }] }
+      : list
+        ? { type: 'interactive', interactive: { type: 'list', body: { text: body }, action: {
+            button: 'Escolha uma opção', sections: [{ rows: menuRows }],
+          } } }
       : buttons
       ? { type: 'interactive', interactive: { type: 'button', body: { text: body }, action: {
           buttons: ['Sim', 'Não'].map(title => ({ type: 'reply', reply: { id: title, title } })),
@@ -197,11 +204,17 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   }
 
   let replied = false;
-  const respond = async (message, welcome = true, contact = null) => {
+  const respond = async (message, welcome = true, contact = null, list = false) => {
     if (replied || (!demo && now() - at > 120000)) return;
     replied = true;
-    if (contact) await send(id, 'Estou encaminhando o número responsável por essa área:');
-    return send(id, firstContact && welcome ? `Olá! ${message}` : message, 'Natus', false, contact);
+    if (contact) await send(id, contact.intro);
+    return send(id, firstContact && welcome ? `Olá! ${message}` : message, 'Natus', false, contact, list);
+  };
+  const showMenu = () => {
+    const saved = db.prepare('SELECT name FROM whatsapp_saved_contacts WHERE id = ?').get(id)?.name;
+    const name = (saved || profileName || previous?.profile_name || '').replace(/[*_~\x60]/g, '').trim();
+    const greeting = name ? `Olá *${name}*!` : 'Olá!';
+    return respond(`${greeting}\n\nPara iniciarmos seu atendimento, selecione uma das opções abaixo:`, false, null, true);
   };
 
   const choice = body.trim().toLowerCase();
@@ -226,7 +239,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     }
   }
   if (previous?.status === 'humano') return;
-  const inTracking = !wantsMenu && previous?.option === 4 && previous.status === 'pendente';
+  const inTracking = !wantsMenu && !/^[1-3]$/.test(choice) && previous?.option === 4 && previous.status === 'pendente';
   const invoice = trackingInvoice(body);
   if (invoice) {
     if (!inTracking) {
@@ -254,10 +267,10 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   }
   if (inTracking) {
     if (choice === '5' || /\batendente\b/i.test(choice)) {
-      await respond(readAutomation().manual[5] || routes[5]);
+      await respond(routes[5], false);
       db.prepare('UPDATE chats SET option = 5, step = 0, alert = 1 WHERE id = ?').run(id);
     } else if (previous.step !== 2) {
-      await respond(trackingPrompt);
+      await respond(invoiceQuestion, false);
     }
     return;
   }
@@ -289,22 +302,26 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     .run(option, option && option <= 3 ? 'resolvido' : option === 5 ? 'pendente' : 'natus',
       option === 5 ? 1 : 0, option === 4 ? 1 : 0, id);
   if (option === 4) db.prepare("UPDATE chats SET status = 'pendente' WHERE id = ?").run(id);
-  if (option || wantsMenu) {
+  if (wantsMenu) {
+    await showMenu();
+    return;
+  }
+  if (option) {
     const contact = contactCards[option];
     if (contact) await respond(`${contact.name} · +${contact.number}`, false, contact);
-    else await respond(automation.manual[option] || menu, !wantsMenu);
+    else await respond(routes[option], false);
     return;
   }
   if (firstContact) {
-    await respond('Como podemos ajudar?');
+    await showMenu();
     return;
   }
   if (/^(?:(?:oi|ola) )?(?:tudo bem|como vai|oi|ola|opa|bom dia|boa tarde|boa noite)$/.test(normalized)) {
-    await respond('Tudo bem por aqui! Como posso ajudar você hoje?');
+    await showMenu();
     return;
   }
   if (!automation.enabled || !aiModel) {
-    await respond('Pode me contar um pouco mais sobre o que você precisa? Se preferir falar com a equipe, escreva “atendente”. Para ver as opções, digite “menu”.');
+    await showMenu();
     return;
   }
   const answer = await generateAnswer(id, automation.knowledge);
@@ -421,7 +438,7 @@ async function webhook(req, res, path) {
           const id = manual ? message.to : message.from;
           if (typeof message.id !== 'string' || !message.id || !/^\d{7,20}$/.test(id)) continue;
           if (!manual && (id === digits(officialNumber) || ['reaction', 'system', 'unsupported'].includes(message.type))) continue;
-          const body = message.interactive?.button_reply?.id || message.text?.body || `[${message.type || 'Anexo'}]`;
+          const body = message.interactive?.list_reply?.id || message.interactive?.button_reply?.id || message.text?.body || `[${message.type || 'Anexo'}]`;
           const timestamp = Number(message.timestamp) * 1000;
           const receivedAt = now();
           if (!manual && (!Number.isSafeInteger(timestamp) || timestamp < receivedAt - 120000 || timestamp > receivedAt + 300000)) continue;
