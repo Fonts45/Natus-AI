@@ -200,7 +200,7 @@ async function send(id, body, actor = 'Natus', buttons = false, contact = null, 
 }
 
 const humanIdleMs = 20 * 60 * 1000;
-const resumeCommand = body => /^chatbot iniciado\.$/i.test(body.trim());
+const resumeCommand = body => /^menu$/i.test(body.trim());
 const resumeChatbot = id => db.prepare("UPDATE chats SET status = 'natus', manual_pause = 0, option = NULL, owner = NULL, reminder = 0, alert = 0, step = 0 WHERE id = ?").run(id);
 
 async function incoming(id, body, manual = false, profileName = null, at = now()) {
@@ -593,17 +593,19 @@ createServer(async (req, res) => {
       }
       if (chat.status === 'humano' && chat.owner !== session.name && chat.owner !== 'WhatsApp Business') fail(409, 'Outro atendente assumiu esta conversa.');
       if (action === 'claim') {
-        if (chat.status === 'resolvido') fail(409, 'Esta conversa já foi encerrada.');
         db.prepare("UPDATE chats SET status = 'humano', manual_pause = 1, owner = ?, activity = ?, alert = 0 WHERE id = ?").run(session.name, now(), id);
       } else if (action === 'release' && chat.status === 'humano') {
-        fail(409, 'Para devolver ao chatbot, envie “Chatbot iniciado.”');
+        fail(409, 'Para devolver ao chatbot, escreva “menu”.');
       } else if (action === 'resolve') {
         db.prepare("UPDATE chats SET status = 'resolvido', alert = 0 WHERE id = ?").run(id);
       } else if (action === 'send' && chat.status === 'humano' && chat.owner === session.name) {
         if (typeof body !== 'string' || !body.trim() || body.length > 4096) fail(400, 'Digite uma mensagem de até 4.096 caracteres.');
-        await send(id, body.trim(), session.name);
-        db.prepare('UPDATE chats SET activity = ?, alert = 0 WHERE id = ?').run(now(), id);
-        if (resumeCommand(body)) resumeChatbot(id);
+        if (resumeCommand(body)) {
+          resumeChatbot(id);
+        } else {
+          await send(id, body.trim(), session.name);
+          db.prepare('UPDATE chats SET activity = ?, alert = 0 WHERE id = ?').run(now(), id);
+        }
       } else {
         fail(409, 'A ação não está disponível para esta conversa.');
       }
