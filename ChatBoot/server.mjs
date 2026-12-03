@@ -111,7 +111,7 @@ const now = Date.now;
 const get = id => db.prepare('SELECT * FROM chats WHERE id = ?').get(id);
 const menuRows = [
   { id: '1', title: '👕 Uniforme Escolar' },
-  { id: '2', title: 'Produtos Personalizados' },
+  { id: '2', title: '💚Produtos Personalizados' },
   { id: '3', title: '🌿 Trabalhe Conosco' },
   { id: '4', title: '🔎 Rastrear Pedido' },
   { id: '5', title: '👤 Atendimento Humano' },
