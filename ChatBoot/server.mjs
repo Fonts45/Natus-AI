@@ -199,12 +199,11 @@ async function send(id, body, actor = 'Natus', buttons = false, contact = null, 
   record(id, actor, body);
 }
 
-const humanIdleMs = 20 * 60 * 1000;
 const resumeCommand = body => /^natus$/i.test(body.trim());
 const resumeChatbot = id => db.prepare("UPDATE chats SET status = 'natus', manual_pause = 0, option = NULL, owner = NULL, reminder = 0, alert = 0, step = 0 WHERE id = ?").run(id);
 
 async function incoming(id, body, manual = false, profileName = null, at = now()) {
-  let previous = get(id);
+  const previous = get(id);
   const firstContact = !manual && !db.prepare("SELECT 1 FROM messages WHERE chat = ? AND actor = 'Cliente' LIMIT 1").get(id);
   db.prepare(`
     INSERT INTO chats (id, activity, profile_name) VALUES (?, ?, ?)
@@ -217,11 +216,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     else db.prepare("UPDATE chats SET status = 'humano', manual_pause = 1, owner = COALESCE(owner, 'WhatsApp Business') WHERE id = ?").run(id);
     return;
   }
-  if (previous?.manual_pause || previous?.status === 'humano') {
-    if (at - previous.activity < humanIdleMs) return;
-    resumeChatbot(id);
-    previous = get(id);
-  }
+  if (previous?.manual_pause || previous?.status === 'humano') return;
 
   let replied = false;
   const respond = async (message, welcome = true, contact = null, list = false) => {
