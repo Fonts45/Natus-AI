@@ -200,7 +200,7 @@ async function send(id, body, actor = 'Natus', buttons = false, contact = null, 
 }
 
 const humanIdleMs = 20 * 60 * 1000;
-const resumeCommand = body => /^menu$/i.test(body.trim());
+const resumeCommand = body => /^natus$/i.test(body.trim());
 const resumeChatbot = id => db.prepare("UPDATE chats SET status = 'natus', manual_pause = 0, option = NULL, owner = NULL, reminder = 0, alert = 0, step = 0 WHERE id = ?").run(id);
 
 async function incoming(id, body, manual = false, profileName = null, at = now()) {
@@ -595,7 +595,7 @@ createServer(async (req, res) => {
       if (action === 'claim') {
         db.prepare("UPDATE chats SET status = 'humano', manual_pause = 1, owner = ?, activity = ?, alert = 0 WHERE id = ?").run(session.name, now(), id);
       } else if (action === 'release' && chat.status === 'humano') {
-        fail(409, 'Para devolver ao chatbot, escreva “menu”.');
+        fail(409, 'Para devolver ao chatbot, escreva “Natus”.');
       } else if (action === 'resolve') {
         db.prepare("UPDATE chats SET status = 'resolvido', alert = 0 WHERE id = ?").run(id);
       } else if (action === 'send' && chat.status === 'humano' && chat.owner === session.name) {
