@@ -581,6 +581,7 @@ let user = null;
 let rendered = '';
 let loading = false;
 let busy = false;
+let demo = false;
 
 function setLoading(active) {
   const screen = byId('loading-screen');
@@ -681,12 +682,12 @@ function renderQueue() {
       meta.append(badge);
     }
     button.append(avatar, copy, meta);
-    button.onclick = () => {
+    button.onclick = async () => {
       if (selected === chat.id) return;
       selected = chat.id;
       composer.reset();
       byId('simulation').reset();
-      refresh();
+      if (demo || !await act('claim')) await refresh();
     };
     inbox.append(button);
     if (focusedChat === chat.id) button.focus({ preventScroll: true });
@@ -721,6 +722,7 @@ async function refresh() {
     byId('whatsapp-channel').textContent = data.demo
       ? `Demonstração · Número oficial ${data.officialNumber}`
       : `WhatsApp ${data.officialNumber}`;
+    demo = data.demo;
     chatList = data.chats;
     const chat = data.chats.find(item => item.id === selected);
     workspace.dataset.view = chat ? 'chat' : 'inbox';
@@ -964,4 +966,3 @@ setInterval(() => {
 }, 60000);
 </script>
 </html>
-
