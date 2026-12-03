@@ -197,9 +197,10 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   }
 
   let replied = false;
-  const respond = (message, welcome = true, contact = null) => {
+  const respond = async (message, welcome = true, contact = null) => {
     if (replied || (!demo && now() - at > 120000)) return;
     replied = true;
+    if (contact) await send(id, 'Estou encaminhando o número responsável por essa área:');
     return send(id, firstContact && welcome ? `Olá! ${message}` : message, 'Natus', false, contact);
   };
 
