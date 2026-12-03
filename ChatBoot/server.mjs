@@ -175,6 +175,7 @@ async function send(id, body, actor = 'Natus', buttons = false) {
 
 async function incoming(id, body, manual = false, profileName = null, at = now()) {
   const previous = get(id);
+  const firstContact = !manual && !db.prepare("SELECT 1 FROM messages WHERE chat = ? AND actor = 'Cliente' LIMIT 1").get(id);
   db.prepare(`
     INSERT INTO chats (id, activity, profile_name) VALUES (?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET activity = excluded.activity,
@@ -186,11 +187,18 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     return;
   }
 
+  let replied = false;
+  const respond = (message, welcome = true) => {
+    if (replied || (!demo && now() - at > 120000)) return;
+    replied = true;
+    return send(id, firstContact && welcome ? `Olá! Boas-vindas à Natu Vale. Eu sou o Natus.\n\n${message}` : message);
+  };
+
   const choice = body.trim().toLowerCase();
   const normalized = choice.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim();
   const closing = /^(?:(?:nao|oi|ola|bom dia|boa tarde|boa noite|ok|certo|beleza|entendi|perfeito|ta bom|tudo certo) )*(?:(?:muito )?obrigad[oa]|valeu|agradeco|gratidao)(?: (?:mesmo|pela ajuda|pelo atendimento|pelo retorno|pelas informacoes|por tudo|bom dia|boa tarde|boa noite))*$/;
   if (closing.test(normalized)) {
-    await send(id, 'Estamos a disposição!!');
+    await respond('Estamos a disposição!!', false);
     db.prepare("UPDATE chats SET status = 'resolvido', option = NULL, owner = NULL, reminder = 0, alert = 0, step = 0 WHERE id = ?").run(id);
     return;
   }
@@ -199,7 +207,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   if (demo && previous?.reminder === 1 && previous.status !== 'resolvido') {
     if (choice === 'sim' || choice === 'não' || choice === 'nao') {
       if (choice === 'sim') {
-        await send(id, 'Obrigado pelo retorno! Seu atendimento foi encerrado.');
+        await respond('Obrigado pelo retorno! Seu atendimento foi encerrado.');
         db.prepare("UPDATE chats SET status = 'resolvido', reminder = 2, alert = 0 WHERE id = ?").run(id);
       } else {
         db.prepare('UPDATE chats SET reminder = 2, alert = 1 WHERE id = ?').run(id);
@@ -230,16 +238,16 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     } catch (error) {
       console.error(`Falha na leitura de rastreamento${error.code ? ` (${error.code})` : ''}.`);
     }
-    await send(id, result || `Não consegui confirmar o rastreamento da NF ${invoice} automaticamente. Vou encaminhar a consulta à equipe.`);
+    await respond(result || `Não consegui confirmar o rastreamento da NF ${invoice} automaticamente. Vou encaminhar a consulta à equipe.`);
     db.prepare('UPDATE chats SET step = ?, alert = ? WHERE id = ?').run(result ? 1 : 2, result ? 0 : 1, id);
     return;
   }
   if (inTracking) {
     if (choice === '5' || /\batendente\b/i.test(choice)) {
-      await send(id, readAutomation().manual[5] || routes[5]);
+      await respond(readAutomation().manual[5] || routes[5]);
       db.prepare('UPDATE chats SET option = 5, step = 0, alert = 1 WHERE id = ?').run(id);
     } else if (previous.step !== 2) {
-      await send(id, trackingPrompt);
+      await respond(trackingPrompt);
     }
     return;
   }
@@ -248,22 +256,22 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     [5, /\b(atendente|atendimento humano|falar com (uma pessoa|alguem))\b/],
     [4, /\b(rastre\w*|acompanhar (meu |o )?pedido|status (do |de |do meu )?pedido|cade (o |meu )?pedido|meu pedido (chega|foi enviado))\b/],
     [3, /\b(curriculo|vaga[s]?|emprego|trabalhar (com voces|na natu vale)|trabalhe conosco)\b/],
-    [2, /\bpersonalizad[oa]s?\b/],
-    [1, /\buniformes?\b/],
+    [1, /\b(uniformes? (?:da |de )?escola(?:r|res)?|uniformes? (?:de )?alunos?|adventist[ao]s?|roupas? escolares?)\b/],
+    [2, /\b(personaliz\w*|uniformes?|roupas?|camis(?:a|eta)s?|polos?|jalecos?|moletons?|producao|confeccao|fabricacao)\b/],
   ].find(([, pattern]) => pattern.test(normalized))?.[0];
   const option = /^[1-5]$/.test(choice) ? Number(choice) : requestedRoute ?? null;
   if (waitingForAgent && !wantsMenu && (option === null || option === 5)) {
-    await send(id, 'Recebi sua mensagem. Você está na fila de atendimento e a equipe poderá ver o que você escreveu. Se quiser voltar ao atendimento automático, digite “menu”.');
+    await respond('Recebi sua mensagem. Você está na fila de atendimento e a equipe poderá ver o que você escreveu. Se quiser voltar ao atendimento automático, digite “menu”.');
     return;
   }
-  if (!/^[1-5]$/.test(choice) && ![3, 4, 5].includes(requestedRoute)) {
+  if (option === null) {
     const asksMinimum = /\b(quantidade minima|pedido minimo|minimo de pecas)\b/.test(normalized);
     const asksLeadTime = /\b(prazo|quanto tempo|demora)\b/.test(normalized) && /\b(producao|fabricacao|produzir|fabricar|uniformes?|personalizad[oa]s?)\b/.test(normalized);
     if (asksMinimum || asksLeadTime) {
       const facts = [];
       if (asksMinimum) facts.push('O pedido mínimo de produção informado pela Natu Vale varia de 100 a 200 peças, conforme o modelo.');
       if (asksLeadTime) facts.push('O prazo médio de produção informado é de 45 a 60 dias, conforme o volume e a complexidade. A equipe pode confirmar o prazo do seu pedido.');
-      await send(id, facts.join('\n\n'));
+      await respond(facts.join('\n\n'));
       return;
     }
   }
@@ -271,25 +279,29 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     .run(option, option && option <= 3 ? 'resolvido' : option === 5 ? 'pendente' : 'natus',
       option === 5 ? 1 : 0, option === 4 ? 1 : 0, id);
   if (option === 4) db.prepare("UPDATE chats SET status = 'pendente' WHERE id = ?").run(id);
-  if (option || wantsMenu || (!previous || previous.status === 'resolvido') && /^(oi|ola|opa|bom dia|boa tarde|boa noite)$/.test(normalized)) {
-    await send(id, automation.manual[option] || menu);
+  if (option || wantsMenu) {
+    await respond(option === 1 || option === 2 ? routes[option] : automation.manual[option] || menu, !wantsMenu);
+    return;
+  }
+  if (firstContact) {
+    await respond('Como poderíamos te ajudar?');
     return;
   }
   if (/^(?:(?:oi|ola) )?(?:tudo bem|como vai|oi|ola|opa|bom dia|boa tarde|boa noite)$/.test(normalized)) {
-    await send(id, 'Tudo bem por aqui! Como posso ajudar você hoje?');
+    await respond('Tudo bem por aqui! Como posso ajudar você hoje?');
     return;
   }
   if (!automation.enabled || !aiModel) {
-    await send(id, 'Pode me contar um pouco mais sobre o que você precisa? Se preferir falar com a equipe, escreva “atendente”. Para ver as opções, digite “menu”.');
+    await respond('Pode me contar um pouco mais sobre o que você precisa? Se preferir falar com a equipe, escreva “atendente”. Para ver as opções, digite “menu”.');
     return;
   }
   const answer = await generateAnswer(id, automation.knowledge);
   if (answer) {
-    await send(id, answer);
+    await respond(answer);
     return;
   }
   db.prepare("UPDATE chats SET option = 5, status = 'pendente', alert = 1 WHERE id = ?").run(id);
-  await send(id, automation.manual[5]);
+  await respond(automation.manual[5]);
 }
 
 // Serialize incoming messages, operator actions and reminders while updating a conversation.
@@ -301,6 +313,7 @@ function serial(action) {
 }
 
 async function reminders() {
+  if (!demo) return;
   const due = db.prepare("SELECT id FROM chats WHERE option IN (4, 5) AND status IN ('pendente', 'humano') AND reminder = 0 AND activity <= ?")
     .all(now() - 20 * 60 * 1000);
   for (const { id } of due) {
@@ -395,7 +408,7 @@ async function webhook(req, res, path) {
         for (const message of (manual ? change.value.message_echoes : change.value.messages) || []) {
           const id = manual ? message.to : message.from;
           if (typeof message.id !== 'string' || !message.id || !/^\d{7,20}$/.test(id)) continue;
-          if (!manual && ['reaction', 'system', 'unsupported'].includes(message.type)) continue;
+          if (!manual && (id === digits(officialNumber) || ['reaction', 'system', 'unsupported'].includes(message.type))) continue;
           const body = message.interactive?.button_reply?.id || message.text?.body || `[${message.type || 'Anexo'}]`;
           const timestamp = Number(message.timestamp) * 1000;
           const receivedAt = now();
@@ -563,5 +576,4 @@ setInterval(() => {
   for (const [key, session] of sessions) if (session.expiry <= now()) sessions.delete(key);
   for (const [key, attempt] of attempts) if (attempt.until <= now()) attempts.delete(key);
   for (const [key, attempt] of trackingAttempts) if (attempt.until <= now()) trackingAttempts.delete(key);
-  if (demo) serial(reminders).catch(error => console.error(error.message));
 }, 15000).unref();
