@@ -110,17 +110,19 @@ const interfaceFiles = new Map([
 const now = Date.now;
 const get = id => db.prepare('SELECT * FROM chats WHERE id = ?').get(id);
 const menuRows = [
-  { id: '1', title: '👕 Uniforme Escolar' },
-  { id: '2', title: '💚Produtos Personalizados' },
+  { id: '1', title: '👕 Uniforme Escolar', description: 'Educação Adventista' },
+  { id: '6', title: '📚 Uniforme da Equipe', description: 'Educação Adventista · Professores e Funcionários' },
+  { id: '2', title: '💚 Uniforme Personalizado' },
   { id: '3', title: '🌿 Trabalhe Conosco' },
   { id: '4', title: '🔎 Rastrear Pedido' },
-  { id: '5', title: '👤 Atendimento Humano' },
+  { id: '5', title: '👤 Outros Assuntos' },
 ];
 const invoiceQuestion = 'Qual seria a *Nota Fiscal* da sua encomenda?';
 const contactCards = {
   1: { name: 'Natu Uniforme Escolar – Laryssa', number: '5524981419394', intro: 'Estou encaminhando o número responsável por essa área:' },
   2: { name: 'Natu Vale – Produtos Personalizados', number: '5524981019000', intro: 'Estou encaminhando o número do nosso *Gerente de Produção Personalizada*:' },
   3: { name: 'Natu Vale – Departamento Pessoal', number: '5524993956947', intro: 'Estou encaminhando o número do nosso *Departamento Pessoal*:' },
+  6: { name: 'Natu Uniforme Escolar – Laryssa', number: '5524981419394', intro: 'Estou encaminhando o número responsável por essa área:' },
 };
 const routes = {
   1: 'Vou encaminhar você para o WhatsApp responsável pelo atendimento de uniformes da Educação Adventista, no número +55 24 98141-9394.\nhttps://wa.me/5524981419394',
@@ -256,7 +258,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       return;
     }
   }
-  const inTracking = !wantsMenu && !/^[1-3]$/.test(choice) && previous?.option === 4 && previous.status === 'pendente';
+  const inTracking = !wantsMenu && !/^[1-36]$/.test(choice) && previous?.option === 4 && previous.status === 'pendente';
   const invoice = trackingInvoice(body);
   if (invoice) {
     if (!inTracking) {
@@ -293,13 +295,14 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   }
   const automation = readAutomation();
   const requestedRoute = [
-    [5, /\b(atendente|atendimento humano|falar com (uma pessoa|alguem))\b/],
+    [5, /\b(outros assuntos|atendente|atendimento humano|falar com (uma pessoa|alguem))\b/],
     [4, /\b(rastre\w*|acompanhar (meu |o )?pedido|status (do |de |do meu )?pedido|cade (o |meu )?pedido|meu pedido (chega|foi enviado))\b/],
     [3, /\b(curriculo|vaga[s]?|emprego|trabalhar (com voces|na natu vale)|trabalhe conosco)\b/],
+    [6, /\b(uniformes? (?:da |de |para (?:a |os )?)?(?:equipe|professores|funcionarios)|(?:professores|funcionarios) da (?:educacao |rede )?adventista)\b/],
     [1, /\b(uniformes? (?:da |de )?escola(?:r|res)?|uniformes? (?:de )?alunos?|adventist[ao]s?|roupas? escolares?)\b/],
     [2, /\b(personaliz\w*|uniformes?|roupas?|camis(?:a|eta)s?|polos?|jalecos?|moletons?|producao|confeccao|fabricacao)\b/],
   ].find(([, pattern]) => pattern.test(normalized))?.[0];
-  const option = /^[1-5]$/.test(choice) ? Number(choice) : requestedRoute ?? null;
+  const option = /^[1-6]$/.test(choice) ? Number(choice) : requestedRoute ?? null;
   if (waitingForAgent && !wantsMenu && (option === null || option === 5)) {
     await respond('Recebi sua mensagem. Você está na fila de atendimento e a equipe poderá ver o que você escreveu. Se quiser voltar ao atendimento automático, digite “menu”.');
     return;
@@ -316,7 +319,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     }
   }
   db.prepare("UPDATE chats SET option = ?, status = ?, owner = NULL, reminder = 0, alert = ?, step = ? WHERE id = ?")
-    .run(option, option && option <= 3 ? 'resolvido' : option === 5 ? 'pendente' : 'natus',
+    .run(option, contactCards[option] ? 'resolvido' : option === 5 ? 'pendente' : 'natus',
       option === 5 ? 1 : 0, option === 4 ? 1 : 0, id);
   if (option === 4) db.prepare("UPDATE chats SET status = 'pendente' WHERE id = ?").run(id);
   if (wantsMenu) {
