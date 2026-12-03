@@ -106,7 +106,11 @@ const interfaceFiles = new Map([
 ]);
 const now = Date.now;
 const get = id => db.prepare('SELECT * FROM chats WHERE id = ?').get(id);
-const menu = 'Olá! Eu sou o Natus, assistente da Natu Vale. Como posso ajudar?\n\n1 — Uniformes\n2 — Produtos personalizados\n3 — Trabalhe Conosco\n4 — Acompanhar pedido\n5 — Falar com um atendente\n\nVocê pode digitar o número da opção ou escrever o que precisa.';
+const menu = 'Como podemos ajudar?\n\n1 — Uniformes escolares\n2 — Produtos personalizados\n3 — Trabalhe Conosco\n4 — Acompanhar pedido\n5 — Falar com um atendente';
+const contactCards = {
+  1: { name: 'Natu Uniforme Escolar – Laryssa', number: '5524981419394' },
+  2: { name: 'Natu Vale – Produtos Personalizados', number: '5524981019000' },
+};
 const routes = {
   1: 'Vou encaminhar você para o WhatsApp responsável pelo atendimento de uniformes da Educação Adventista, no número +55 24 98141-9394.\nhttps://wa.me/5524981419394',
   2: 'Vou encaminhar você para o WhatsApp responsável pelos produtos personalizados, no número +55 24 98101-9000. Envie para esse número fotos de referência de como você quer que seu pedido fique.\nhttps://wa.me/5524981019000',
@@ -157,9 +161,14 @@ function record(id, actor, body, at = now()) {
   db.prepare('INSERT INTO messages (chat, actor, body, at) VALUES (?, ?, ?, ?)').run(id, actor, body, at);
 }
 
-async function send(id, body, actor = 'Natus', buttons = false) {
+async function send(id, body, actor = 'Natus', buttons = false, contact = null) {
   if (!demo) {
-    const payload = buttons
+    const payload = contact
+      ? { type: 'contacts', contacts: [{
+          name: { formatted_name: contact.name, first_name: contact.name },
+          phones: [{ phone: `+${contact.number}`, wa_id: contact.number, type: 'WORK' }],
+        }] }
+      : buttons
       ? { type: 'interactive', interactive: { type: 'button', body: { text: body }, action: {
           buttons: ['Sim', 'Não'].map(title => ({ type: 'reply', reply: { id: title, title } })),
         } } }
@@ -188,10 +197,10 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   }
 
   let replied = false;
-  const respond = (message, welcome = true) => {
+  const respond = (message, welcome = true, contact = null) => {
     if (replied || (!demo && now() - at > 120000)) return;
     replied = true;
-    return send(id, firstContact && welcome ? `Olá! Boas-vindas à Natu Vale. Eu sou o Natus.\n\n${message}` : message);
+    return send(id, firstContact && welcome ? `Olá! ${message}` : message, 'Natus', false, contact);
   };
 
   const choice = body.trim().toLowerCase();
@@ -280,11 +289,13 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       option === 5 ? 1 : 0, option === 4 ? 1 : 0, id);
   if (option === 4) db.prepare("UPDATE chats SET status = 'pendente' WHERE id = ?").run(id);
   if (option || wantsMenu) {
-    await respond(option === 1 || option === 2 ? routes[option] : automation.manual[option] || menu, !wantsMenu);
+    const contact = contactCards[option];
+    if (contact) await respond(`${contact.name} · +${contact.number}`, false, contact);
+    else await respond(automation.manual[option] || menu, !wantsMenu);
     return;
   }
   if (firstContact) {
-    await respond('Como poderíamos te ajudar?');
+    await respond('Como podemos ajudar?');
     return;
   }
   if (/^(?:(?:oi|ola) )?(?:tudo bem|como vai|oi|ola|opa|bom dia|boa tarde|boa noite)$/.test(normalized)) {
