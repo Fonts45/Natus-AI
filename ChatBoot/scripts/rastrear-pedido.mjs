@@ -1,4 +1,4 @@
-import { readdir, stat } from 'node:fs/promises';
+import { readFile, readdir, stat } from 'node:fs/promises';
 import { setTimeout as wait } from 'node:timers/promises';
 
 const issuerAccounts = [
@@ -92,48 +92,124 @@ function formatSheetDelivery(invoice, shipment) {
   return lines.join('\n');
 }
 
+export async function buildShipmentIndex(env) {
+  const workbookPath = env.NATUS_TRACKING_WORKBOOK?.trim();
+  const shipments = await readShipments(workbookPath);
+  const issuers = await readIssuers(env);
+  const rows = [];
+  for (const [nf, matches] of shipments) {
+    for (const shipment of matches) {
+      if (!shipment.carrier) continue;
+      rows.push({ nf, transportadora: shipment.carrier });
+    }
+  }
+  const tracking = [...shipments].flatMap(([nf, matches]) => {
+    const cnpjs = issuers.get(nf);
+    if (matches.length !== 1 || !matches[0].carrier || cnpjs?.size !== 1) return [];
+    const { carrier, dispatched, delivered } = matches[0];
+    return [{ nf, cnpj: [...cnpjs][0], transportadora: carrier, dispatched, delivered }];
+  });
+  return { rows, tracking };
+}
+
+async function readIssuers(env) {
+  const issuers = new Map();
+  for (const issuer of issuerAccounts) {
+    const folder = env[issuer.variable]?.trim();
+    if (!folder) throw new Error(`Pasta fiscal não configurada: ${issuer.variable}.`);
+    const files = await readdir(folder, { withFileTypes: true });
+    for (const file of files) {
+      if (!file.isFile() || !/\.pdf$/i.test(file.name)) continue;
+      const nf = invoiceNumber(invoiceFile.exec(normalize(file.name))?.[1]);
+      if (!nf || Number(nf) < issuer.minimum) continue;
+      if (!issuers.has(nf)) issuers.set(nf, new Set());
+      issuers.get(nf).add(issuer.cnpj);
+    }
+  }
+  return issuers;
+}
+
+async function readShipments(workbookPath) {
+  if (!workbookPath) throw new Error('Planilha de envios não configurada.');
+  const { default: ExcelJS } = await import('exceljs');
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile(workbookPath);
+  const sheet = workbook.getWorksheet('Envios');
+  if (!sheet) throw new Error('A aba Envios está ausente.');
+  const columns = new Map();
+  sheet.getRow(1).eachCell((cell, col) => columns.set(normalize(cell.text), col));
+  if (!columns.has('nota fiscal') || !columns.has('transportadora')) throw new Error('Cabeçalhos de rastreamento ausentes.');
+  const shipments = new Map();
+  sheet.eachRow((row, rowNumber) => {
+    if (rowNumber === 1) return;
+    const cell = label => columns.has(label) ? row.getCell(columns.get(label)) : null;
+    const number = invoiceNumber(cell('nota fiscal')?.text);
+    if (!number) return;
+    const carrier = cell('transportadora')?.text.trim();
+    const date = label => {
+      const value = cell(label)?.value;
+      return calendarDate(value?.result ?? value);
+    };
+    const shipmentsWithNumber = shipments.get(number) ?? [];
+    shipmentsWithNumber.push({
+      carrier,
+      dispatched: date('data de envio'),
+      delivered: date('data de entrega'),
+    });
+    shipments.set(number, shipmentsWithNumber);
+  });
+  return shipments;
+}
+
+function formatHostedTracking(invoice, result) {
+  const shipment = { carrier: result.carrier, dispatched: result.dispatched, delivered: result.delivered };
+  if (typeof shipment.carrier !== 'string' || !shipment.carrier.trim()) return null;
+  const matching = (Array.isArray(result.shipments) ? result.shipments : [])
+    .filter(item => invoiceNumber(item?.invoice) === invoice);
+  if (matching.length === 1) {
+    const item = matching[0];
+    const tracking = {
+      destinatario: { cidade: item.destination?.city, uf: item.destination?.state },
+      frete: { previsaoEntrega: item.estimatedDelivery },
+      eventosRastreio: (item.events ?? []).map(event => ({
+        data: event.date, status: event.status, localOrigem: { cidade: event.city, uf: event.state },
+      })),
+    };
+    const formatted = formatTracking(invoice, shipment, tracking);
+    if (formatted) return formatted;
+  }
+  return formatSheetDelivery(invoice, shipment) ?? {
+    text: `NF ${invoice} · ${shipment.carrier}\nNão consegui confirmar a posição da encomenda automaticamente. Vou encaminhar a consulta à equipe.`,
+    needsAgent: true,
+  };
+}
+
 export function createTracking(env, request = fetch) {
   const workbookPath = env.NATUS_TRACKING_WORKBOOK?.trim();
+  const indexPath = env.NATUS_TRACKING_INDEX?.trim() || (env.RENDER === 'true' ? '/etc/secrets/natus-envios.json' : null);
+  const hostedEndpoint = 'https://natuvale.com/api/rastreamento.php';
   const jamefHost = env.NATUS_JAMEF_SANDBOX === '1' ? 'https://api-qa.jamef.com.br' : 'https://api.jamef.com.br';
   let workbookCache;
   let accessToken;
   let tokenEndsAt = 0;
   let lastLogin = 0;
   let lastQuery = 0;
+  let indexCache;
 
-  async function readShipments() {
-    const info = await stat(workbookPath);
-    const fileVersion = `${info.mtimeMs}:${info.size}`;
-    if (workbookCache?.version === fileVersion) return workbookCache.shipments;
-    const { default: ExcelJS } = await import('exceljs');
-    const workbook = new ExcelJS.Workbook();
-    await workbook.xlsx.readFile(workbookPath);
-    const sheet = workbook.getWorksheet('Envios');
-    if (!sheet) throw new Error('A aba Envios está ausente.');
-    const columns = new Map();
-    sheet.getRow(1).eachCell((cell, col) => columns.set(normalize(cell.text), col));
-    if (!columns.has('nota fiscal') || !columns.has('transportadora')) throw new Error('Cabeçalhos de rastreamento ausentes.');
-    const shipments = new Map();
-    sheet.eachRow((row, rowNumber) => {
-      if (rowNumber === 1) return;
-      const cell = label => columns.has(label) ? row.getCell(columns.get(label)) : null;
-      const number = invoiceNumber(cell('nota fiscal')?.text);
-      if (!number) return;
-      const carrier = cell('transportadora')?.text.trim();
-      const date = label => {
-        const value = cell(label)?.value;
-        return calendarDate(value?.result ?? value);
-      };
-      const shipmentsWithNumber = shipments.get(number) ?? [];
-      shipmentsWithNumber.push({
-        carrier,
-        dispatched: date('data de envio'),
-        delivered: date('data de entrega'),
-      });
-      shipments.set(number, shipmentsWithNumber);
-    });
-    workbookCache = { version: fileVersion, shipments };
-    return shipments;
+  async function readIndex() {
+    const info = await stat(indexPath);
+    const version = `${info.mtimeMs}:${info.size}`;
+    if (indexCache?.version !== version) {
+      const data = JSON.parse(await readFile(indexPath, 'utf8'));
+      if (!Array.isArray(data.tracking)) throw new Error('Índice de rastreamento inválido.');
+      const shipments = new Map();
+      for (const row of data.tracking) {
+        if (shipments.has(row.nf)) throw new Error('NF duplicada no índice de rastreamento.');
+        shipments.set(row.nf, row);
+      }
+      indexCache = { version, shipments };
+    }
+    return indexCache.shipments;
   }
 
   async function findIssuer(invoice) {
@@ -193,8 +269,29 @@ export function createTracking(env, request = fetch) {
   }
 
   return async invoice => {
+    if (indexPath) {
+      const match = (await readIndex()).get(invoice);
+      const issuer = issuerAccounts.find(item => item.cnpj === match?.cnpj);
+      if (!issuer || Number(invoice) < issuer.minimum || !match.transportadora) return null;
+      const result = { carrier: match.transportadora, dispatched: match.dispatched, delivered: match.delivered };
+      if (/^(jamef|brass?press)$/.test(normalize(result.carrier))) {
+        try {
+          const response = await request(hostedEndpoint, {
+            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(22000),
+            headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cnpj: match.cnpj, nf: invoice }),
+          });
+          if (response.ok) result.shipments = (await response.json()).shipments;
+        } catch {
+          // The export can still supply a delivery date if the carrier is unavailable.
+        }
+      }
+      return formatHostedTracking(invoice, result);
+    }
     if (!workbookPath) return null;
-    const shipments = (await readShipments()).get(invoice);
+    const info = await stat(workbookPath);
+    const version = `${info.mtimeMs}:${info.size}`;
+    if (workbookCache?.version !== version) workbookCache = { version, shipments: await readShipments(workbookPath) };
+    const shipments = workbookCache.shipments.get(invoice);
     if (shipments?.length !== 1 || !shipments[0].carrier) return null;
     const shipment = shipments[0];
     const issuer = await findIssuer(invoice);
