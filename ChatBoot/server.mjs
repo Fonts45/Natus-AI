@@ -122,7 +122,7 @@ const contactCards = {
   1: { name: 'Natu Uniforme Escolar – Laryssa', number: '5524981419394', intro: 'Estou encaminhando o número responsável por essa área:' },
   2: { name: 'Natu Vale – Produtos Personalizados', number: '5524981019000', intro: 'Estou encaminhando o número do nosso *Gerente de Produção Personalizada*:' },
   3: { name: 'Natu Vale – Departamento Pessoal', number: '5524993956947', intro: 'Estou encaminhando o número do nosso *Departamento Pessoal*:' },
-  6: { name: 'Natu Uniforme Escolar – Laryssa', number: '5524981419394', intro: 'Estou encaminhando o número responsável por essa área:' },
+  6: { name: 'Natu Vale – Uniforme da Equipe', number: '5524992823430', intro: 'Estou encaminhando o número responsável por essa área:' },
 };
 const routes = {
   1: 'Vou encaminhar você para o WhatsApp responsável pelo atendimento de uniformes da Educação Adventista, no número +55 24 98141-9394.\nhttps://wa.me/5524981419394',
