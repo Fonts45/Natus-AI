@@ -53,44 +53,81 @@ function place(event) {
 }
 
 function eventTime(value) {
-  return typeof value === 'string' ? Date.parse(/[zZ]|[+-]\d{2}:\d{2}$/.test(value) ? value : value + '-03:00') : NaN;
+  if (typeof value !== 'string') return NaN;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return Date.parse(`${value}T00:00:00-03:00`);
+  return Date.parse(/[zZ]|[+-]\d{2}:\d{2}$/.test(value) ? value : value + '-03:00');
 }
 
-function eventLine(prefix, event) {
-  const date = eventDate(event.data);
-  const city = place(event);
-  return `${prefix} em ${date}${city ? `, unidade de ${city}` : ''}.`;
+const stages = ['Recebida para transporte', 'Em transferência', 'Saiu para entrega', 'Entregue'];
+
+function trackingStage(status) {
+  const label = normalize(status);
+  if (/\b(?:nao entregue|entrega nao|entrega cancelada|entrega pendente|insucesso|tentativa|recusa|recusado|devolucao|devolvida|devolvido)\b/.test(label)) return -1;
+  if (/\b(?:realizacao (?:da )?entrega|entrega realizada|entregue|entrega efetuada|entrega finalizada)\b/.test(label)) return 3;
+  if (/\b(?:saiu para entrega|saida para entrega|em rota (?:de|para) entrega|em processo de entrega|em entrega|remessa para entrega)\b/.test(label)) return 2;
+  if (/\b(?:transferencia|transbordo|em transito|chegada (?:na|em) (?:unidade|filial)|saida (?:da |de )?(?:unidade|filial))\b/.test(label)) return 1;
+  if (/\b(?:recebid[ao]|recolhid[ao]|processo de transporte iniciad[ao]|documento de transporte emitido|coleta realizada|coletad[ao]|cte emitido)\b/.test(label)) return 0;
+  return -1;
 }
 
-function formatTracking(invoice, shipment, tracking) {
-  const events = Array.isArray(tracking?.eventosRastreio)
-    ? tracking.eventosRastreio.filter(event => typeof event?.status === 'string' && event.status.trim() && Number.isFinite(eventTime(event.data)) && eventDate(event.data))
-      .sort((a, b) => eventTime(b.data) - eventTime(a.data)) : [];
-  const latest = events[0];
-  if (!latest) return null;
-  const delivered = events.find(event => /\b(?:realizacao (?:da )?entrega|entrega realizada|entregue|entrega efetuada)\b/.test(normalize(event.status)));
-  const lines = [`NF ${invoice} · ${shipment.carrier}`];
-  if (shipment.dispatched) lines.push(`Envio registrado pela Natu Vale em ${shipment.dispatched}.`);
-  if (delivered) {
-    const destination = tracking.destinatario;
-    const city = place({ localOrigem: destination });
-    lines.push(`Entrega confirmada em ${eventDate(delivered.data)}${city ? `, em ${city}` : ''}.`);
-  } else {
-    const estimate = calendarDate(tracking.frete?.previsaoEntrega);
-    if (estimate) lines.push(`Previsão da transportadora: ${estimate}.`);
+const cleanTrackingText = (value, limit) => String(value ?? '').replace(/[\s*_~`]+/g, ' ').trim().slice(0, limit);
+
+export function formatTrackingTimeline(invoice, shipment = {}, tracking = null) {
+  const events = (Array.isArray(tracking?.eventosRastreio) ? tracking.eventosRastreio : []).flatMap(event => {
+    const date = eventDate(event?.data);
+    const time = eventTime(event?.data);
+    const status = cleanTrackingText(event?.status, 96);
+    if (!date || !Number.isFinite(time) || !status) return [];
+    return [{ date, time, status, city: cleanTrackingText(place(event), 48), stage: trackingStage(event.status) }];
+  }).sort((a, b) => a.time - b.time);
+  const groups = stages.map((_, i) => events.filter(event => event.stage === i));
+  const deliveryFromCarrier = eventDate(tracking?.entregueEm);
+  const deliveryFromSheet = calendarDate(shipment.delivered);
+  const dispatched = calendarDate(shipment.dispatched);
+  const destination = cleanTrackingText(place({ localOrigem: tracking?.destinatario }), 48);
+  const knownDelivery = Boolean(groups[3].length || deliveryFromCarrier || deliveryFromSheet);
+  const lastRecognized = events.findLast(event => event.stage >= 0);
+  const current = knownDelivery ? 3 : (lastRecognized?.stage ?? (dispatched ? 0 : -1));
+  const carrier = cleanTrackingText(shipment.carrier, 100);
+  const carrierEstimate = calendarDate(tracking?.frete?.previsaoEntrega);
+  const sheetEstimate = calendarDate(shipment.estimated);
+  const headings = [`*NF ${invoice}${carrier ? ` · ${carrier}` : ''}*`];
+  if (!knownDelivery && (carrierEstimate || sheetEstimate)) {
+    headings.push(`Previsão de entrega: *${carrierEstimate || sheetEstimate}*${carrierEstimate ? '' : ' (planilha da Natu Vale)'}`);
   }
-  if (latest !== delivered) lines.push(eventLine(`Última atualização: ${latest.status.trim().slice(0, 140)}`, latest));
-  return lines.join('\n');
-}
 
-function formatSheetDelivery(invoice, shipment) {
-  if (!shipment.delivered) return null;
-  const lines = [
-    `NF ${invoice} · ${shipment.carrier}`,
-    `Entrega registrada na planilha da Natu Vale em ${shipment.delivered}.`,
-  ];
-  if (shipment.dispatched) lines.push(`Envio registrado em ${shipment.dispatched}.`);
-  return lines.join('\n');
+  const important = new Set(groups.flatMap(group => group.slice(-1)));
+  const recent = events.filter(event => event.stage >= 0 && !important.has(event)).slice(-(16 - important.size));
+  const visibleEvents = new Set([...important, ...recent]);
+  const timeline = stages.map((stage, index) => {
+    const group = groups[index];
+    const reached = group.length > 0 || index === current || (index === 0 && dispatched);
+    const fromCarrier = group.length > 0 || (index === 3 && deliveryFromCarrier);
+    const marker = index === current ? (fromCarrier ? ' · Etapa atual' : ' · Último registro') : '';
+    const title = index === 0 && dispatched && !group.length ? 'Envio registrado' : stage;
+    const lines = [reached ? `● *${title}${marker}*` : `○ ${title}${current > index ? ' (sem registro)' : ''}`];
+    if (index === 0 && dispatched) lines.push(`   *${dispatched}* · Envio na planilha da Natu Vale`);
+    if (index === 3 && !group.length && (deliveryFromCarrier || deliveryFromSheet)) {
+      const delivery = deliveryFromCarrier || deliveryFromSheet;
+      lines.push(`   *${delivery}${deliveryFromCarrier && destination ? ` · ${destination}` : ''}* · ${deliveryFromCarrier ? 'Confirmada pela transportadora' : 'Registrada na planilha da Natu Vale'}`);
+    }
+    const visible = group.filter(event => visibleEvents.has(event));
+    const hiddenCount = group.length - visible.length;
+    if (hiddenCount > 0) lines.push(`   + ${hiddenCount} ${hiddenCount === 1 ? 'registro anterior' : 'registros anteriores'}`);
+    for (const event of visible) {
+      const city = index === 3 && destination ? destination : event.city;
+      lines.push(`   *${event.date}${city ? ` · ${city}` : ''}* · ${event.status}`);
+    }
+    return lines.join('\n');
+  });
+
+  const otherEvents = events.filter(event => event.stage < 0).slice(-2);
+  const details = otherEvents.map(event => `   *${event.date}* · ${event.status}${event.city ? ` (${event.city})` : ''}`);
+  const parts = [headings.join('\n'), timeline.join('\n\n')];
+  if (details.length) parts.push(['*Outros registros da transportadora*', ...details].join('\n'));
+  if (events.length || knownDelivery) return parts.join('\n\n');
+  parts.push('Ainda não consegui confirmar a posição na transportadora. Vou encaminhar a consulta à equipe.');
+  return { text: parts.join('\n\n'), needsAgent: true };
 }
 
 export async function buildShipmentIndex(env) {
@@ -110,8 +147,8 @@ export async function buildShipmentIndex(env) {
   const tracking = [...shipments].flatMap(([nf, matches]) => {
     const cnpjs = issuers.get(nf);
     if (matches.length !== 1 || !matches[0].carrier || cnpjs?.size !== 1) return [];
-    const { carrier, dispatched, delivered } = matches[0];
-    return [{ nf, cnpj: [...cnpjs][0], transportadora: carrier, dispatched, delivered }];
+    const { carrier, dispatched, estimated, delivered } = matches[0];
+    return [{ nf, cnpj: [...cnpjs][0], transportadora: carrier, dispatched, estimated, delivered }];
   });
   return { rows, tracking };
 }
@@ -167,29 +204,22 @@ async function readShipments(workbookPath) {
 }
 
 function formatHostedTracking(invoice, result) {
-  const shipment = { carrier: result.carrier, dispatched: result.dispatched, delivered: result.delivered };
-  if (typeof shipment.carrier !== 'string' || !shipment.carrier.trim()) return null;
+  if (typeof result.carrier !== 'string' || !result.carrier.trim()) return null;
   const matching = (Array.isArray(result.shipments) ? result.shipments : [])
     .filter(item => invoiceNumber(item?.invoice) === invoice);
+  let tracking;
   if (matching.length === 1) {
     const item = matching[0];
-    const tracking = {
+    tracking = {
       destinatario: { cidade: item.destination?.city, uf: item.destination?.state },
+      entregueEm: item.deliveredAt,
       frete: { previsaoEntrega: item.estimatedDelivery },
-      eventosRastreio: (item.events ?? []).map(event => ({
+      eventosRastreio: (Array.isArray(item.events) ? item.events : []).map(event => ({
         data: event.date, status: event.status, localOrigem: { cidade: event.city, uf: event.state },
       })),
     };
-    const formatted = formatTracking(invoice, shipment, tracking);
-    if (formatted) return formatted;
   }
-  const lines = [`NF ${invoice} · ${shipment.carrier}`];
-  if (result.estimated) lines.push(`Previsão registrada na planilha: ${result.estimated}.`);
-  lines.push('Não consegui confirmar a posição da encomenda automaticamente. Vou encaminhar a consulta à equipe.');
-  return formatSheetDelivery(invoice, shipment) ?? {
-    text: lines.join('\n'),
-    needsAgent: true,
-  };
+  return formatTrackingTimeline(invoice, result, tracking);
 }
 
 export function createTracking(env, request = fetch, getImportedShipment = () => undefined) {
@@ -313,12 +343,11 @@ export function createTracking(env, request = fetch, getImportedShipment = () =>
     if (!issuer) return null;
     if (normalize(shipment.carrier).includes('jamef') && env.NATUS_JAMEF_USER && env.NATUS_JAMEF_PASSWORD) {
       try {
-        const result = formatTracking(invoice, shipment, await queryJamef(invoice, issuer));
-        if (result) return result;
+        return formatTrackingTimeline(invoice, shipment, await queryJamef(invoice, issuer));
       } catch {
         // A consulta pode continuar com a data de entrega já registrada no Excel.
       }
     }
-    return formatSheetDelivery(invoice, shipment);
+    return formatTrackingTimeline(invoice, shipment);
   };
 }

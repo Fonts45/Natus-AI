@@ -248,7 +248,15 @@
     trackingDialog.showModal();
     try {
       const result = await api(`/api/expedicao/rastreio?nf=${encodeURIComponent(invoice)}`, { signal });
-      if (!signal.aborted) el('tracking-result').textContent = result.text;
+      if (!signal.aborted) {
+        const parts = result.text.split(/(\*[^*\r\n]+\*)/g);
+        el('tracking-result').replaceChildren(...parts.map((part, index) => {
+          if (index % 2 === 0) return document.createTextNode(part);
+          const bold = document.createElement('strong');
+          bold.textContent = part.slice(1, -1);
+          return bold;
+        }));
+      }
     } catch (error) {
       if (!signal.aborted) el('tracking-result').textContent = error.message;
     }

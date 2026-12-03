@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { sameSecret, verifyWebhook } from './scripts/verificar-webhook.mjs';
-import { createTracking, trackingInvoice, trackingPrompt } from './scripts/rastrear-pedido.mjs';
+import { createTracking, formatTrackingTimeline, trackingInvoice, trackingPrompt } from './scripts/rastrear-pedido.mjs';
 import { openExpedition } from './scripts/expedicao.mjs';
 
 const env = process.env;
@@ -270,7 +270,12 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     let result;
     try {
       if (demo) {
-        if (invoice === '6000') result = 'NF 6000 · Transportadora de demonstração\nÚltima atualização: pedido em trânsito.\nPrevisão de entrega: 03/12/2026 (simulação).';
+        if (invoice === '6000') {
+          result = formatTrackingTimeline(invoice, { carrier: 'Transportadora de demonstração' }, {
+            frete: { previsaoEntrega: '2026-12-03' },
+            eventosRastreio: [{ data: '2026-12-02T10:30:00', status: 'Em transferência' }],
+          });
+        }
       } else {
         const recent = trackingAttempts.get(id);
         const attempt = recent?.until > now() ? recent : { count: 0, until: now() + 60 * 60 * 1000 };
@@ -283,8 +288,9 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     } catch (error) {
       console.error(`Falha na leitura de rastreamento${error.code ? ` (${error.code})` : ''}.`);
     }
-    await respond(result?.text || result || `Não consegui confirmar o rastreamento da NF ${invoice} automaticamente. Vou encaminhar a consulta à equipe.`);
-    const needsAgent = !result || result.needsAgent;
+    result ??= formatTrackingTimeline(invoice);
+    await respond(result.text || result);
+    const needsAgent = result.needsAgent;
     db.prepare('UPDATE chats SET step = ?, alert = ? WHERE id = ?').run(needsAgent ? 2 : 1, needsAgent ? 1 : 0, id);
     return;
   }
