@@ -275,8 +275,9 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     } catch (error) {
       console.error(`Falha na leitura de rastreamento${error.code ? ` (${error.code})` : ''}.`);
     }
-    await respond(result || `Não consegui confirmar o rastreamento da NF ${invoice} automaticamente. Vou encaminhar a consulta à equipe.`);
-    db.prepare('UPDATE chats SET step = ?, alert = ? WHERE id = ?').run(result ? 1 : 2, result ? 0 : 1, id);
+    await respond(result?.text || result || `Não consegui confirmar o rastreamento da NF ${invoice} automaticamente. Vou encaminhar a consulta à equipe.`);
+    const needsAgent = !result || result.needsAgent;
+    db.prepare('UPDATE chats SET step = ?, alert = ? WHERE id = ?').run(needsAgent ? 2 : 1, needsAgent ? 1 : 0, id);
     return;
   }
   if (inTracking) {
