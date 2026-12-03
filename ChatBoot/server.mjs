@@ -298,7 +298,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     [5, /\b(outros assuntos|atendente|atendimento humano|falar com (uma pessoa|alguem))\b/],
     [4, /\b(rastre\w*|acompanhar (meu |o )?pedido|status (do |de |do meu )?pedido|cade (o |meu )?pedido|meu pedido (chega|foi enviado))\b/],
     [3, /\b(curriculo|vaga[s]?|emprego|trabalhar (com voces|na natu vale)|trabalhe conosco)\b/],
-    [6, /\b(uniformes? (?:da |de |para (?:a |os )?)?(?:equipe|professores|funcionarios)|(?:professores|funcionarios) da (?:educacao |rede )?adventista)\b/],
+    [6, /\b(?:uniformes? da equipe$|(?=.*\badventist[ao]s?\b)(?=.*\b(?:equipe|professores|funcionarios)\b))/],
     [1, /\b(uniformes? (?:da |de )?escola(?:r|res)?|uniformes? (?:de )?alunos?|adventist[ao]s?|roupas? escolares?)\b/],
     [2, /\b(personaliz\w*|uniformes?|roupas?|camis(?:a|eta)s?|polos?|jalecos?|moletons?|producao|confeccao|fabricacao)\b/],
   ].find(([, pattern]) => pattern.test(normalized))?.[0];
