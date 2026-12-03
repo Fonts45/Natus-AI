@@ -68,5 +68,26 @@ Configure um **Web Service** com diretório raiz `ChatBoot`, Node.js 24, build `
 
 Cadastre as cinco variáveis `META_*` da tabela no ambiente do serviço. Em `NATUS_ADMIN_CONFIG`, salve o conteúdo JSON de `dados-locais/natus-admin.local.json` como variável privada. Para preservar o SQLite entre deploys, monte um disco persistente e aponte `NATUS_DATA_DIR` para o caminho de montagem. Cadastre na Meta a URL HTTPS do serviço com `/webhook` ao final.
 
+### Painel de expedição
+
+Entre no Natus com uma conta de administrador e clique em **Expedição**. O painel mostra os envios da aba `Envios`, com busca por NF, filtros por transportadora e situação e consulta à transportadora quando o emissor foi confirmado.
+
+No Render, monte o disco persistente em `/var/data` e configure `NATUS_EXPEDITION_DIR=/var/data`. O Natus grava `expedicao.sqlite` nessa pasta e só recebe importações quando o armazenamento estiver disponível. No Windows, o padrão é `dados-locais`.
+
+Em um computador com acesso à planilha e às três pastas fiscais, configure `NATUS_TRACKING_WORKBOOK` e `NATUS_INVOICES_1` a `NATUS_INVOICES_3` em `dados-locais/meta.local.env`. Execute os comandos a seguir a partir de `ChatBoot`.
+
+```powershell
+# Salva no banco local e prepara o arquivo que pode ser importado pelo painel.
+node --env-file=dados-locais/meta.local.env scripts/sincronizar-rastreamento.mjs --salvar-local --export-expedicao
+```
+
+Use **Importar atualização** para enviar `dados-locais/natus-expedicao.json` ao painel. Uma atualização válida substitui a visão anterior em uma transação. A base guarda NF, transportadora, CNPJ emissor quando confirmado, data de envio, previsão e data de entrega. A planilha original e os PDFs ficam na rede da empresa.
+
+Para sincronizar pelo computador da empresa, configure `NATUS_EXPEDITION_SYNC_URL` com a URL HTTPS do serviço e o mesmo `NATUS_EXPEDITION_SYNC_TOKEN` privado tanto no computador quanto no serviço hospedado. Agende o comando abaixo para rodar depois da atualização da planilha, em uma conta com acesso às pastas. O token só autoriza enviar atualizações da expedição.
+
+```powershell
+node --env-file=dados-locais/meta.local.env scripts/sincronizar-rastreamento.mjs --sincronizar
+```
+
 O histórico de produção fica em `dados-locais/natus.sqlite`. Mantenha o serviço em um processo contínuo para verificar os lembretes e inclua o banco no backup privado. Os anexos aparecem no histórico pelo tipo. Na opção 4, a equipe recebe os dados do cliente no painel para consultar o rastreamento.
 

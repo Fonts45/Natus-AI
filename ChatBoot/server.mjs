@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { sameSecret, verifyWebhook } from './scripts/verificar-webhook.mjs';
 import { createTracking, trackingInvoice, trackingPrompt } from './scripts/rastrear-pedido.mjs';
+import { openExpedition } from './scripts/expedicao.mjs';
 
 const env = process.env;
 const demo = process.argv.includes('--demo');
@@ -87,6 +88,13 @@ for (const admin of admins) {
 const sessions = new Map();
 const attempts = new Map();
 const page = readFileSync(new URL('./painel/index.html', import.meta.url));
+const expeditionPage = readFileSync(new URL('./painel/expedicao.html', import.meta.url));
+let expedition;
+try {
+  expedition = openExpedition({ directory: env.NATUS_EXPEDITION_DIR?.trim() || (!render ? dataDirectory : null), hosted: render, demo });
+} catch (error) {
+  console.error('Não foi possível abrir o armazenamento da expedição:', error.code ?? error.name);
+}
 const publicDemo = new URL('./publicar/', import.meta.url);
 const brandAssets = [
   ['favicon-natu-vale-circular.svg', 'image/svg+xml'],
@@ -132,7 +140,7 @@ const routes = {
   5: 'Já está sendo direcionado. Você será atendido em breve!',
 };
 const defaultKnowledge = 'A Natu Vale atende pedidos de uniformes e produtos personalizados. O pedido mínimo de produção informado no site é de 100 a 200 peças, conforme o modelo. O prazo médio de produção é de 45 a 60 dias, conforme o volume e a complexidade. Valores, disponibilidade e datas específicas devem ser confirmados pela equipe. Para rastrear um pedido, o cliente pode usar a opção 4 ou informar o número da NF.';
-const lookUpShipment = createTracking(env);
+const lookUpShipment = createTracking(env, fetch, invoice => expedition?.shipment(invoice));
 const trackingAttempts = new Map();
 const aiModel = env.NATUS_AI_MODEL?.trim();
 const readAutomation = () => {
@@ -386,15 +394,20 @@ function fail(status, message) {
   throw Object.assign(new Error(message), { status });
 }
 
-async function readBody(req) {
+async function readBody(req, maximum = 1024 * 1024) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 1024 * 1024) fail(413, 'Mensagem muito grande.');
+    if (size > maximum) fail(413, 'Mensagem muito grande.');
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
+}
+
+async function importExpedition(req, res) {
+  if (!expedition) fail(503, 'O armazenamento da expedição ainda precisa ser configurado no servidor.');
+  return reply(res, 200, expedition.importSnapshot(JSON.parse(await readBody(req, 4 * 1024 * 1024))));
 }
 
 
@@ -498,6 +511,11 @@ createServer(async (req, res) => {
     const session = sessions.get(token);
     const method = req.method;
     if (method === 'POST' && !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) fail(415, 'Use JSON.');
+    if (method === 'POST' && path.pathname === '/api/expedicao/sync') {
+      const token = env.NATUS_EXPEDITION_SYNC_TOKEN?.trim();
+      if (!token || !sameSecret(req.headers.authorization || '', `Bearer ${token}`)) fail(401, 'Sincronização não autorizada.');
+      return await importExpedition(req, res);
+    }
     if (method === 'POST' && path.pathname === '/api/login') {
       const key = req.socket.remoteAddress;
       const attempt = attempts.get(key);
@@ -516,7 +534,34 @@ createServer(async (req, res) => {
       res.setHeader('Set-Cookie', `natus=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${demo ? '' : '; Secure'}`);
       return reply(res, 200, { name: account });
     }
-    if (!session || session.expiry <= now()) fail(401, 'Entre para acessar o painel.');
+    if (!session || session.expiry <= now()) {
+      if (method === 'GET' && path.pathname === '/expedicao') return res.writeHead(302, { Location: '/#access' }).end();
+      fail(401, 'Entre para acessar o painel.');
+    }
+    if (['/expedicao', '/api/expedicao', '/api/expedicao/rastreio'].includes(path.pathname)) {
+      if (!admins.some(admin => admin.email === session.name)) fail(403, 'Acesso restrito aos administradores.');
+      if (method === 'GET' && path.pathname === '/expedicao') {
+        return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(expeditionPage);
+      }
+      if (method === 'POST' && path.pathname === '/api/expedicao') return await importExpedition(req, res);
+      if (!expedition) fail(503, 'O armazenamento da expedição ainda precisa ser configurado no servidor.');
+      if (method === 'GET' && path.pathname === '/api/expedicao') {
+        const query = path.searchParams.get('nf') || '';
+        if (!/^\d{0,9}$/.test(query)) fail(400, 'Digite apenas o número da nota fiscal.');
+        const carrier = path.searchParams.get('transportadora') || '';
+        const status = path.searchParams.get('status') || '';
+        const page = Number(path.searchParams.get('pagina') || '1');
+        if (!Number.isSafeInteger(page) || page < 1) fail(400, 'Página inválida.');
+        return reply(res, 200, expedition.list({ query, carrier, status, page }));
+      }
+      if (method === 'GET' && path.pathname === '/api/expedicao/rastreio') {
+        const invoice = path.searchParams.get('nf');
+        if (!/^\d{4,9}$/.test(invoice || '') || !expedition.shipment(invoice)) fail(404, 'NF sem emissor confirmado na base atual.');
+        const result = await lookUpShipment(invoice);
+        return reply(res, 200, { text: result?.text || result || 'A consulta está indisponível no momento.' });
+      }
+      fail(405, 'Operação indisponível.');
+    }
     if (path.pathname === '/api/automation' && ['GET', 'POST'].includes(method)) {
       if (!admins.some(admin => admin.email === session.name)) fail(403, 'Acesso restrito aos administradores.');
       if (method === 'POST') {

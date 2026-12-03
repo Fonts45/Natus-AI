@@ -6,6 +6,7 @@ const issuerAccounts = [
   { cnpj: '20459052000138', minimum: 2700, variable: 'NATUS_INVOICES_2' },
   { cnpj: '30972851000167', minimum: 1700, variable: 'NATUS_INVOICES_3' },
 ];
+export const verifiedIssuer = (cnpj, nf) => issuerAccounts.some(issuer => issuer.cnpj === cnpj && Number(nf) >= issuer.minimum);
 const normalize = value => String(value ?? '').normalize('NFD').replace(/\p{Diacritic}/gu, '').trim().toLowerCase();
 const invoiceLabel = /\b(?:nota\s+fiscal(?:\s+eletronica)?|nf-?e?)\s*[:#.-]?\s*(?:n\s*[º°o.]\s*)?[:#.-]?\s*(\d{4,9})(?!\d|[.,/-]\d)/g;
 const invoiceFile = /^(?:nf(?:-?e)?|nota fiscal|boleto)\s*(?:n[º°o.]\s*)?[-:]?\s*(\d{4,9})(?=$|[\s._-])/i;
@@ -100,7 +101,10 @@ export async function buildShipmentIndex(env) {
   for (const [nf, matches] of shipments) {
     for (const shipment of matches) {
       if (!shipment.carrier) continue;
-      rows.push({ nf, transportadora: shipment.carrier });
+      const cnpjs = issuers.get(nf);
+      rows.push({ nf, transportadora: shipment.carrier, dispatched: shipment.dispatched,
+        estimated: shipment.estimated, delivered: shipment.delivered,
+        cnpj: matches.length === 1 && cnpjs?.size === 1 ? [...cnpjs][0] : null });
     }
   }
   const tracking = [...shipments].flatMap(([nf, matches]) => {
@@ -154,6 +158,7 @@ async function readShipments(workbookPath) {
     shipmentsWithNumber.push({
       carrier,
       dispatched: date('data de envio'),
+      estimated: date('previsao de entrega'),
       delivered: date('data de entrega'),
     });
     shipments.set(number, shipmentsWithNumber);
@@ -178,13 +183,16 @@ function formatHostedTracking(invoice, result) {
     const formatted = formatTracking(invoice, shipment, tracking);
     if (formatted) return formatted;
   }
+  const lines = [`NF ${invoice} · ${shipment.carrier}`];
+  if (result.estimated) lines.push(`Previsão registrada na planilha: ${result.estimated}.`);
+  lines.push('Não consegui confirmar a posição da encomenda automaticamente. Vou encaminhar a consulta à equipe.');
   return formatSheetDelivery(invoice, shipment) ?? {
-    text: `NF ${invoice} · ${shipment.carrier}\nNão consegui confirmar a posição da encomenda automaticamente. Vou encaminhar a consulta à equipe.`,
+    text: lines.join('\n'),
     needsAgent: true,
   };
 }
 
-export function createTracking(env, request = fetch) {
+export function createTracking(env, request = fetch, getImportedShipment = () => undefined) {
   const workbookPath = env.NATUS_TRACKING_WORKBOOK?.trim();
   const indexPath = env.NATUS_TRACKING_INDEX?.trim() || (env.RENDER === 'true' ? '/etc/secrets/natus-envios.json' : null);
   const hostedEndpoint = 'https://natuvale.com/api/rastreamento.php';
@@ -269,11 +277,18 @@ export function createTracking(env, request = fetch) {
   }
 
   return async invoice => {
-    if (indexPath) {
-      const match = (await readIndex()).get(invoice);
-      const issuer = issuerAccounts.find(item => item.cnpj === match?.cnpj);
-      if (!issuer || Number(invoice) < issuer.minimum || !match.transportadora) return null;
-      const result = { carrier: match.transportadora, dispatched: match.dispatched, delivered: match.delivered };
+    const imported = getImportedShipment(invoice);
+    if (imported !== undefined || indexPath) {
+      let match = imported;
+      if (match === undefined) {
+        try {
+          match = (await readIndex()).get(invoice);
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+      }
+      if (!verifiedIssuer(match?.cnpj, invoice) || !match.transportadora) return null;
+      const result = { carrier: match.transportadora, dispatched: match.dispatched, estimated: match.estimated, delivered: match.delivered };
       if (/^(jamef|brass?press)$/.test(normalize(result.carrier))) {
         try {
           const response = await request(hostedEndpoint, {

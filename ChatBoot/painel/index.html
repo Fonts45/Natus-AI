@@ -259,14 +259,16 @@ button:hover { background: #f3f7f4; }
 #topbar .brand img { width: 41px; }
 #topbar .brand strong, #topbar .brand small { display: block; }
 #topbar .brand small { color: #F0ECE5; }
-#topbar :is(#open-automation, #logout) {
+#topbar :is(#open-automation, #logout, #expedition-link) {
   min-height: 42px;
   background: transparent;
   border: 1px solid #ffffff66;
   color: #fff;
 }
-#topbar :is(#open-automation, #logout):hover,
+#topbar :is(#open-automation, #logout, #expedition-link):hover,
 #topbar #open-automation[aria-expanded="true"] { background: #ffffff20; }
+#expedition-link { display: inline-flex; align-items: center; border-radius: 8px; text-decoration: none; padding: .4rem .75rem; }
+#expedition-link[hidden] { display: none; }
 #topbar :focus-visible { outline-color: #F0ECE5; }
 #agent { font-size: .875rem; }
 main:has(#workspace:not([hidden])) { max-width: 1560px; padding: 1rem clamp(.75rem, 2.5vw, 2rem); }
@@ -403,6 +405,7 @@ main:has(#workspace:not([hidden])) { max-width: 1560px; padding: 1rem clamp(.75r
 <header id="topbar" hidden>
   <div class="brand"><img src="/assets/logo-carregamento.svg" alt="Natu Vale" width="104" height="112"><div><strong>Natus</strong><small>Painel de atendimento</small></div></div>
   <div id="account">
+    <a id="expedition-link" href="/expedicao" hidden>Expedição</a>
     <button type="button" id="open-automation" aria-controls="automation" aria-expanded="false" hidden>Configurar respostas</button>
     <span id="agent"></span>
     <button type="button" id="logout">Sair</button>
@@ -719,6 +722,7 @@ async function refresh() {
     }
     byId('agent').textContent = user;
     automationButton.hidden = !data.canConfigure;
+    byId('expedition-link').hidden = !data.canConfigure;
     byId('whatsapp-channel').textContent = data.demo
       ? `Demonstração · Número oficial ${data.officialNumber}`
       : `WhatsApp ${data.officialNumber}`;
@@ -966,3 +970,4 @@ setInterval(() => {
 }, 60000);
 </script>
 </html>
+

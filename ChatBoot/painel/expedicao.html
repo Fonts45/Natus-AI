@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expedição | Natus</title>
+<style>
+  :root { color-scheme: light; --ink:#203229; --green:#215037; --muted:#53645a; --line:#dce5df; --surface:#fff; --wash:#f3f6f2; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--wash); color:var(--ink); font:15px/1.5 system-ui, sans-serif; }
+  .masthead { background:var(--green); color:white; }
+  .masthead-inner, main { max-width:1240px; margin:auto; padding-inline:clamp(16px, 4vw, 40px); }
+  .masthead-inner { display:flex; align-items:center; justify-content:space-between; min-height:66px; gap:16px; }
+  .brand { display:flex; align-items:center; gap:12px; font-size:18px; font-weight:700; }
+  .brand img { width:36px; height:40px; object-fit:contain; }
+  a { color:inherit; text-underline-offset:4px; }
+  main { padding-block:clamp(24px, 5vw, 48px); }
+  .headline { display:flex; align-items:end; justify-content:space-between; flex-wrap:wrap; gap:16px; margin-bottom:22px; }
+  h1 { margin:0; font-size:clamp(30px, 5vw, 44px); letter-spacing:-.045em; line-height:1.1; }
+  p { margin:0; }
+  .muted { color:var(--muted); }
+  .headline p { margin-top:8px; }
+  button, input, select { font:inherit; }
+  button { cursor:pointer; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--green); min-height:40px; padding:6px 13px; font-weight:650; }
+  button:disabled { opacity:.5; cursor:default; }
+  button:hover:not(:disabled) { background:#e7f0e9; }
+  button.primary { background:var(--green); color:white; border-color:var(--green); }
+  button.primary:hover:not(:disabled) { background:#2f6747; }
+  :focus-visible { outline:3px solid #487959; outline-offset:3px; }
+  .metrics { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin:0 0 20px; }
+  .metrics div { background:var(--surface); border:1px solid var(--line); border-radius:14px; padding:14px 18px; }
+  dt { color:var(--muted); }
+  dd { margin:2px 0 0; font-size:29px; font-weight:720; font-variant-numeric:tabular-nums; }
+  .surface { margin-top:16px; background:var(--surface); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
+  .filters { display:flex; align-items:end; gap:12px; flex-wrap:wrap; padding:16px; }
+  label { display:grid; gap:4px; font-weight:600; }
+  input, select { width:100%; min-height:39px; padding:7px 9px; color:var(--ink); background:white; border:1px solid #bccdc0; border-radius:7px; }
+  .filters label { flex:1 1 145px; }
+  .table-scroll { overflow:auto; }
+  table { border-collapse:collapse; width:100%; min-width:770px; }
+  th, td { text-align:left; padding:10px 12px; border-top:1px solid var(--line); vertical-align:middle; }
+  th { background:#eef4ef; font-size:13px; font-weight:700; }
+  td { font-variant-numeric:tabular-nums; }
+  tr:hover td { background:#f7faf7; }
+  td:first-child { font-weight:700; }
+  .status { font-size:13px; display:inline-block; padding:3px 8px; border-radius:20px; background:#f2f2ee; white-space:nowrap; }
+  .status.delivered { background:#e9f4eb; color:#23613e; }
+  .pager { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:12px 16px; border-top:1px solid var(--line); }
+  .pager div { display:flex; gap:6px; }
+  .feedback { margin:12px 0; padding:9px 12px; border-radius:7px; background:#e9f4eb; }
+  .feedback[data-error=true] { color:#8a281b; background:#fbeeea; }
+  dialog { width:min(92vw, 510px); padding:22px; color:var(--ink); border:1px solid var(--line); border-radius:14px; }
+  dialog::backdrop { background:#14271dc4; }
+  dialog h2 { margin:0 0 8px; }
+  #tracking-result { margin:8px 0 18px; white-space:pre-wrap; }
+  @media (max-width:560px) { .metrics { gap:6px; } .metrics div { padding:9px; } .metrics dt { font-size:13px; } dd { font-size:22px; } }
+</style>
+</head>
+<body>
+<header class="masthead">
+  <div class="masthead-inner">
+    <div class="brand"><img src="/assets/logo-carregamento.svg" alt="">Natus</div>
+    <a href="/">Voltar ao atendimento</a>
+  </div>
+</header>
+<main>
+  <div class="headline">
+    <div><h1>Expedição</h1><p id="last-update" class="muted">Carregando a base de envios…</p></div>
+    <button type="button" id="open-import" class="primary" disabled>Importar atualização</button>
+  </div>
+  <dl class="metrics">
+    <div><dt>Envios</dt><dd id="total">—</dd></div>
+    <div><dt>Entregues na planilha</dt><dd id="delivered">—</dd></div>
+    <div><dt>Com emissor confirmado</dt><dd id="linked">—</dd></div>
+  </dl>
+  <p class="feedback" id="feedback" role="status" hidden></p>
+  <section class="surface" aria-label="Envios da Natu Vale">
+    <form class="filters" id="filters">
+      <label>Nota fiscal<input type="search" id="nf" inputmode="numeric" maxlength="9" placeholder="Ex.: 6065"></label>
+      <label>Transportadora<select id="carrier"><option value="">Todas</option></select></label>
+      <label>Situação<select id="status"><option value="">Todas</option><option value="entregue">Entregue na planilha</option><option value="sem-baixa">Sem data de entrega</option><option value="sem-emissor">Sem emissor confirmado</option></select></label>
+    </form>
+    <div class="table-scroll" tabindex="0" aria-label="Tabela de envios">
+      <table>
+        <thead><tr><th scope="col">NF</th><th scope="col">Transportadora</th><th scope="col">CNPJ emissor</th><th scope="col">Envio</th><th scope="col">Previsão</th><th scope="col">Entrega</th><th scope="col">Situação</th><th scope="col">Consulta</th></tr></thead>
+        <tbody id="shipments"><tr><td colspan="8">Carregando…</td></tr></tbody>
+      </table>
+    </div>
+    <div class="pager"><p class="muted" id="page-info" aria-live="polite"></p><div><button id="previous" disabled>Anterior</button><button id="next" disabled>Próxima</button></div></div>
+  </section>
+</main>
+<dialog id="import-dialog" aria-labelledby="import-title">
+  <h2 id="import-title">Importar atualização</h2>
+  <p class="muted">Selecione a exportação <strong>natus-expedicao.json</strong> gerada a partir da planilha Pedidos Enviados.</p>
+  <form id="import-form">
+    <label style="margin:14px 0">Arquivo da expedição<input id="import-file" type="file" accept=".json,application/json" required></label>
+    <p class="feedback" id="import-feedback" role="status" hidden></p>
+    <button id="submit-import" class="primary">Salvar no servidor</button>
+    <button type="button" id="cancel-import">Cancelar</button>
+  </form>
+</dialog>
+<dialog id="tracking-dialog" aria-labelledby="tracking-title">
+  <h2 id="tracking-title">Rastreamento</h2>
+  <p id="tracking-result" role="status"></p>
+  <form method="dialog"><button>Fechar</button></form>
+</dialog>
+<script type="module">
+  const el = id => document.getElementById(id);
+  const number = new Intl.NumberFormat('pt-BR');
+  const date = new Intl.DateTimeFormat('pt-BR', { timeZone:'America/Sao_Paulo', dateStyle:'short', timeStyle:'short' });
+  const filters = el('filters');
+  const query = el('nf');
+  const carrier = el('carrier');
+  const status = el('status');
+  const shipments = el('shipments');
+  const importDialog = el('import-dialog');
+  const trackingDialog = el('tracking-dialog');
+  const openImport = el('open-import');
+  const previous = el('previous');
+  const next = el('next');
+  let page = 1;
+  let loading;
+  let tracking;
+  let searchDelay;
+
+  function feedback(target, message, error = false) {
+    target.textContent = message;
+    target.dataset.error = String(error);
+    target.hidden = !message;
+  }
+
+  async function api(path, options) {
+    const response = await fetch(path, options);
+    if (response.status === 401) location.assign('/#access');
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || 'Falha ao consultar a expedição.');
+    return data;
+  }
+
+  function emptyTable(message) {
+    const row = document.createElement('tr');
+    const cell = row.insertCell();
+    cell.colSpan = 8;
+    cell.textContent = message;
+    shipments.replaceChildren(row);
+  }
+
+  function displayRows(rows) {
+    if (!rows.length) return emptyTable('Nenhum envio encontrado.');
+    shipments.replaceChildren(...rows.map(shipment => {
+      const row = document.createElement('tr');
+      const cnpj = shipment.cnpj?.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
+      for (const value of [shipment.nf, shipment.carrier, cnpj, shipment.dispatched, shipment.estimated, shipment.delivered]) {
+        row.insertCell().textContent = value || '—';
+      }
+      const badge = document.createElement('span');
+      badge.className = shipment.delivered ? 'status delivered' : 'status';
+      badge.textContent = shipment.delivered ? 'Entregue' : 'Sem data de entrega';
+      row.insertCell().append(badge);
+      const action = row.insertCell();
+      if (shipment.cnpj) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = 'Rastrear';
+        button.setAttribute('aria-label', `Rastrear NF ${shipment.nf}`);
+        button.addEventListener('click', () => openTracking(shipment.nf));
+        action.append(button);
+      } else {
+        action.textContent = 'Emissor pendente';
+      }
+      return row;
+    }));
+  }
+
+  async function refresh() {
+    loading?.abort();
+    loading = new AbortController();
+    const { signal } = loading;
+    const params = new URLSearchParams({ nf:query.value, transportadora:carrier.value, status:status.value, pagina:page });
+    try {
+      const result = await api(`/api/expedicao?${params}`, { signal });
+      if (signal.aborted) return;
+      const selectedCarrier = carrier.value;
+      carrier.replaceChildren(new Option('Todas', ''), ...result.carriers.map(value => new Option(value, value)));
+      carrier.value = result.carriers.includes(selectedCarrier) ? selectedCarrier : '';
+      page = result.page;
+      for (const key of ['total', 'delivered', 'linked']) el(key).textContent = number.format(result[key]);
+      el('last-update').textContent = result.snapshot ? `Planilha importada em ${date.format(result.snapshot.imported_at)}` : 'A primeira atualização da planilha ainda está pendente.';
+      el('page-info').textContent = `${number.format(result.matches)} envios · página ${page} de ${result.pages}`;
+      previous.disabled = page <= 1;
+      next.disabled = page >= result.pages;
+      openImport.disabled = false;
+      displayRows(result.rows);
+    } catch (error) {
+      if (signal.aborted) return;
+      el('last-update').textContent = 'Base de envios indisponível.';
+      emptyTable(error.message);
+    }
+  }
+
+  function search() { page = 1; void refresh(); }
+  filters.addEventListener('submit', event => { event.preventDefault(); search(); });
+  query.addEventListener('input', () => {
+    query.value = query.value.replace(/\D/g, '');
+    clearTimeout(searchDelay);
+    searchDelay = setTimeout(search, 180);
+  });
+  carrier.addEventListener('change', search);
+  status.addEventListener('change', search);
+  previous.addEventListener('click', () => { page--; void refresh(); });
+  next.addEventListener('click', () => { page++; void refresh(); });
+
+  openImport.addEventListener('click', () => {
+    el('import-form').reset();
+    feedback(el('import-feedback'), '');
+    importDialog.showModal();
+  });
+  el('cancel-import').addEventListener('click', () => importDialog.close());
+  importDialog.addEventListener('cancel', event => { if (el('submit-import').disabled) event.preventDefault(); });
+  el('import-form').addEventListener('submit', async event => {
+    event.preventDefault();
+    const file = el('import-file').files[0];
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) return feedback(el('import-feedback'), 'O arquivo excede 4 MB.', true);
+    el('submit-import').disabled = true;
+    el('cancel-import').disabled = true;
+    feedback(el('import-feedback'), 'Salvando a atualização…');
+    try {
+      const result = await api('/api/expedicao', { method:'POST', headers:{'Content-Type':'application/json'}, body:file });
+      importDialog.close();
+      filters.reset();
+      search();
+      feedback(el('feedback'), `${number.format(result.total)} envios salvos.`);
+    } catch (error) {
+      feedback(el('import-feedback'), error.message, true);
+    } finally {
+      el('submit-import').disabled = false;
+      el('cancel-import').disabled = false;
+    }
+  });
+
+  async function openTracking(invoice) {
+    tracking?.abort();
+    tracking = new AbortController();
+    const { signal } = tracking;
+    el('tracking-title').textContent = `Rastreamento da NF ${invoice}`;
+    el('tracking-result').textContent = 'Consultando a transportadora…';
+    trackingDialog.showModal();
+    try {
+      const result = await api(`/api/expedicao/rastreio?nf=${encodeURIComponent(invoice)}`, { signal });
+      if (!signal.aborted) el('tracking-result').textContent = result.text;
+    } catch (error) {
+      if (!signal.aborted) el('tracking-result').textContent = error.message;
+    }
+  }
+  trackingDialog.addEventListener('close', () => tracking?.abort());
+  void refresh();
+</script>
+</body>
+</html>
