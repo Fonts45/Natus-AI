@@ -10,6 +10,7 @@ import { sameSecret, verifyWebhook } from './scripts/verificar-webhook.mjs';
 import { createTracking, formatTrackingTimeline, trackingInvoice, trackingPrompt } from './scripts/rastrear-pedido.mjs';
 import { openExpedition } from './scripts/expedicao.mjs';
 import { createSchoolUniformFlow, isSchoolBuyerChoice, schoolProfilePrompt } from './scripts/uniforme-escolar.mjs';
+import { customOrder, customQuantityPrompt, isCustomMinimumChoice } from './scripts/uniforme-personalizado.mjs';
 
 const env = process.env;
 const demo = process.argv.includes('--demo');
@@ -136,12 +137,12 @@ const contactCards = {
 };
 const routes = {
   1: schoolProfilePrompt,
-  2: 'Vou encaminhar você para o WhatsApp responsável pelos produtos personalizados, no número +55 24 98101-9000. Envie para esse número fotos de referência de como você quer que seu pedido fique.\nhttps://wa.me/5524981019000',
+  2: customQuantityPrompt,
   3: 'Entre em contato com o Departamento Pessoal pelo WhatsApp +55 24 99395-6947. Informe a área ou função de interesse, suas habilidades e experiências. Envie seu currículo junto com a mensagem.\nhttps://wa.me/5524993956947',
   4: invoiceQuestion,
   5: 'Recebi sua mensagem. Vou encaminhá-la à equipe de atendimento. Por favor, aguarde.',
 };
-const defaultKnowledge = 'A Natu Vale atende pedidos de uniformes e produtos personalizados. O pedido mínimo de produção informado no site é de 100 a 200 peças, conforme o modelo. O prazo médio de produção é de 45 a 60 dias, conforme o volume e a complexidade. Valores, disponibilidade e datas específicas devem ser confirmados pela equipe. Para rastrear um pedido, o cliente pode usar a opção 4 ou informar o número da NF.';
+const defaultKnowledge = 'A Natu Vale atende pedidos de uniformes e produtos personalizados. O pedido mínimo para uniformes e produtos personalizados é de 100 peças. O prazo médio de produção é de 45 a 60 dias, conforme o volume e a complexidade. Valores, disponibilidade e datas específicas devem ser confirmados pela equipe. Para rastrear um pedido, o cliente pode usar a opção 4 ou informar o número da NF.';
 const lookUpShipment = createTracking(env, fetch, invoice => expedition?.shipment(invoice));
 const trackingAttempts = new Map();
 const schoolUniform = createSchoolUniformFlow(env.NATUS_ADVENTIST_CNPJS, env.NATUS_GOOGLE_ROUTES_API_KEY?.trim());
@@ -300,7 +301,9 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   const asksForHelp = /^(?:preciso (?:de )?ajuda|pode(?:m)? me ajudar|tenho (?:uma )?duvida|(?:quero|gostaria de) (?:saber mais|(?:ter )?(?:mais )?informacoes))(?: por favor)?$/;
   const needsOptions = !request || asksForHelp.test(request);
   const wantsMenu = /^(?:menu|(?:quero )?voltar (?:ao|pro|para o) menu)$/.test(request);
-  if (requestedChoice === '5' || /\b(?:outros assuntos|atendente|atendimento humano|falar com (?:uma pessoa|alguem))\b/.test(request)) {
+  const customizationStep = previous?.option === 2 && previous.status === 'natus' ? previous.step : 0;
+  const menuChoice = selection === 'menu' || !customizationStep ? requestedChoice : '';
+  if (menuChoice === '5' || /\b(?:outros assuntos|atendente|atendimento humano|falar com (?:uma pessoa|alguem))\b/.test(request)) {
     db.prepare("UPDATE chats SET option = 5, status = 'pendente', owner = NULL, reminder = 0, alert = 1, step = 0 WHERE id = ?").run(id);
     await respond(routes[5], false);
     return;
@@ -319,7 +322,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   const inTracking = previous?.option === 4 && previous.status === 'pendente';
   const schoolStep = previous?.option === 1 && previous.status === 'natus' ? previous.step : 0;
   const invoice = trackingInvoice(body) || (greeting ? trackingInvoice(request) : null);
-  if (invoice && (!schoolStep || /\b(?:nf|nota fiscal)\b/.test(request))) {
+  if (invoice && ((!schoolStep && !customizationStep) || /\b(?:nf|nota fiscal)\b/.test(request))) {
     if (!inTracking) {
       db.prepare("UPDATE chats SET option = 4, status = 'pendente', owner = NULL, reminder = 0, alert = 0, step = 1 WHERE id = ?").run(id);
     }
@@ -356,20 +359,41 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     if (previous.step !== 2) await respond(invoiceQuestion, false);
     return;
   }
+  const schoolItems = /\b(?:uniformes?|roupas?|camis(?:a|eta)s?) (?:(?:da |de |do )?(?:escola(?:r|res)?|colegio)|(?:de )?alunos?)\b/;
+  const adventist = /\badventist[ao]s?\b/;
+  const customItems = /\b(?:(?:personaliz|customiz)\w*|(?:produtos?|uniformes?|roupas?) (?:extras?|diferentes|sob medida|corporativ[oa]s?|profissiona(?:l|is)|(?:para|da|de) (?:a |uma |minha |nossa )?empresa)|outros? produtos?|brindes?)\b/;
+  const outsideAdventist = /\b(?:fora (?:da|de) |nao (?:(?:e|sao|seja|sejam) (?:uniformes? )?)?)(?:(?:da|de) )?(?:rede |educacao )?adventist[ao]s?\b/;
   const requestedRoute = [
     [4, /\b(rastre\w*|acompanhar (meu |o )?pedido|status (do |de |do meu )?pedido|cade (o |meu )?pedido|meu pedido (chega|foi enviado))\b/],
     [3, /\b(curriculo|vaga[s]?|emprego|trabalhar (com voces|na natu vale)|trabalhe conosco)\b/],
-    [1, /\b(?:uniformes?|roupas?|camis(?:a|eta)s?) (?:(?:da |de |do )?(?:escola(?:r|res)?|colegio)|(?:de )?alunos?)\b/],
+    [2, outsideAdventist],
+    [1, schoolItems],
     [6, /\b(?:uniformes? da equipe$|(?=.*\badventist[ao]s?\b)(?=.*\b(?:equipe|professores|funcionarios)\b))/],
-    [1, /\badventist[ao]s?\b/],
-    [2, /\b(?:personaliz|customiz)\w*\b/],
+    [2, customItems],
+    [1, adventist],
     [1, /\buniformes?\b/],
     [2, /\b(roupas?|camis(?:a|eta)s?|polos?|jalecos?|moletons?|producao|confeccao|fabricacao)\b/],
   ].find(([, pattern]) => pattern.test(normalized))?.[0];
-  const option = /^[1-46]$/.test(requestedChoice) ? Number(requestedChoice) : requestedRoute ?? null;
+  const option = /^[1-46]$/.test(menuChoice) ? Number(menuChoice) : requestedRoute ?? null;
   const schoolSelection = selection === 'school';
   const stayingInSchool = schoolStep && !wantsMenu && !selection &&
-    (option === null || (option === 2 && requestedChoice !== '2' && !/\b(?:personaliz|customiz)\w*\b/.test(request)));
+    (option === null || (option === 2 && menuChoice !== '2' && !customItems.test(request) && !outsideAdventist.test(request)));
+  const minimumChoice = selection === 'custom-minimum';
+  const stayingInCustomization = customizationStep && !wantsMenu && !selection &&
+    (option === null || (option === 1 && !schoolItems.test(normalized) && !adventist.test(normalized)));
+  if (minimumChoice || (option === 2 && !stayingInSchool) || stayingInCustomization) {
+    const step = selection === 'menu' ? 0 : customizationStep;
+    const result = customOrder({ step, body, request, minimumChoice });
+    db.prepare("UPDATE chats SET option = 2, status = ?, owner = NULL, reminder = 0, alert = 0, step = ? WHERE id = ?")
+      .run(result.step ? 'natus' : 'resolvido', result.step, id);
+    if (result.contact) {
+      const contact = contactCards[2];
+      await respond(contact.name + ' · +' + contact.number, false, contact);
+    } else {
+      await respond(result.message, false, null, false, result.buttons);
+    }
+    return;
+  }
   if (schoolSelection || option === 1 || stayingInSchool) {
     const step = schoolSelection || requestedChoice === '1' ? 0 : schoolStep;
     const result = await schoolUniform({ step, body, request, location });
@@ -391,7 +415,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     const asksLeadTime = /\b(prazo|quanto tempo|demora)\b/.test(normalized) && /\b(producao|fabricacao|produzir|fabricar|uniformes?|personalizad[oa]s?)\b/.test(normalized);
     if (asksMinimum || asksLeadTime) {
       const facts = [];
-      if (asksMinimum) facts.push('O pedido mínimo de produção informado pela Natu Vale varia de 100 a 200 peças, conforme o modelo.');
+      if (asksMinimum) facts.push('O pedido mínimo para uniformes e produtos personalizados é de 100 peças.');
       if (asksLeadTime) facts.push('O prazo médio de produção informado é de 45 a 60 dias, conforme o volume e a complexidade. A equipe pode confirmar o prazo do seu pedido.');
       await respond(facts.join('\n\n'));
       return;
@@ -540,6 +564,7 @@ async function webhook(req, res, path) {
           let selection = null;
           if (menuRows.some(row => row.id === listReply?.id)) selection = 'menu';
           else if (isSchoolBuyerChoice(buttonReply?.id)) selection = 'school';
+          else if (isCustomMinimumChoice(buttonReply?.id)) selection = 'custom-minimum';
           const location = message.type === 'location' ? message.location : null;
           const timestamp = Number(message.timestamp) * 1000;
           const receivedAt = now();
