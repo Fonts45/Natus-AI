@@ -8,6 +8,7 @@ import { resolve } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { sameSecret, verifyWebhook } from './scripts/verificar-webhook.mjs';
 import { createTracking, formatTrackingTimeline, trackingInvoice, trackingPrompt } from './scripts/rastrear-pedido.mjs';
+import { hasNumericCnpj } from './scripts/cnpj.mjs';
 import { openExpedition } from './scripts/expedicao.mjs';
 import { createSchoolUniformFlow, isSchoolBuyerChoice, schoolProfilePrompt } from './scripts/uniforme-escolar.mjs';
 import { customOrder, customQuantityPrompt, isCustomMinimumChoice } from './scripts/uniforme-personalizado.mjs';
@@ -53,7 +54,7 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS chats (
     id TEXT PRIMARY KEY, status TEXT DEFAULT 'pendente', owner TEXT,
     option INTEGER, activity INTEGER NOT NULL, reminder INTEGER DEFAULT 0, alert INTEGER DEFAULT 0,
-    step INTEGER DEFAULT 0, profile_name TEXT
+    step INTEGER DEFAULT 0, profile_name TEXT, tracking_invoice TEXT
   );
   CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY, chat TEXT NOT NULL, actor TEXT NOT NULL, body TEXT NOT NULL, at INTEGER NOT NULL
@@ -77,6 +78,9 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('chats') WHERE name = 'manual_p
 }
 if (!db.prepare("SELECT 1 FROM pragma_table_info('chats') WHERE name = 'profile_name'").get()) {
   db.exec('ALTER TABLE chats ADD COLUMN profile_name TEXT');
+}
+if (!db.prepare("SELECT 1 FROM pragma_table_info('chats') WHERE name = 'tracking_invoice'").get()) {
+  db.exec('ALTER TABLE chats ADD COLUMN tracking_invoice TEXT');
 }
 
 const admins = Array.isArray(adminConfig) ? adminConfig : [adminConfig];
@@ -129,6 +133,10 @@ const menuRows = [
   { id: '5', title: '⭐ Outros Assuntos', description: 'Elogios ou Observações' },
 ];
 const invoiceQuestion = 'Qual seria a *Nota Fiscal* da sua encomenda?';
+const trackingQuestion = 'Essa resposta respondeu sua pergunta?';
+const trackingVotePattern = /^tracking-(yes|no):(\d{1,9})$/;
+const trackingStep = { invoice: 1, feedback: 3, cnpj: 4, escalated: 5 };
+const trackingCnpjQuestion = invoice => 'Qual é o *CNPJ* vinculado ao pedido' + (invoice ? ' da *NF ' + invoice + '*' : '') + '?';
 const contactCards = {
   1: { name: 'Natu Vale - Uniforme Escolar', number: '5524981419394', intro: 'Estou encaminhando o número responsável por essa área:' },
   2: { name: 'Natu Vale – Produtos Personalizados', number: '5524981019000', intro: 'Estou encaminhando o número do nosso *Gerente de Produção Personalizada*:' },
@@ -213,7 +221,7 @@ async function send(id, body, actor = 'Natus', buttons = false, contact = null, 
 }
 
 const resumeCommand = body => /^natus$/i.test(body.trim());
-const resumeChatbot = id => db.prepare("UPDATE chats SET status = 'natus', manual_pause = 0, option = NULL, owner = NULL, reminder = 0, alert = 0, step = 0 WHERE id = ?").run(id);
+const resumeChatbot = id => db.prepare("UPDATE chats SET status = 'natus', manual_pause = 0, option = NULL, owner = NULL, reminder = 0, alert = 0, step = 0, tracking_invoice = NULL WHERE id = ?").run(id);
 const openingGreeting = /^(?:(?:oi|oie|ola|opa|e ai|bom dia|boa tarde|boa noite|tudo bem|tudo bom|como vai|como esta|como voce esta)(?: |$))+/;
 const saoPauloHour = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' });
 
@@ -253,8 +261,9 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     else db.prepare("UPDATE chats SET status = 'humano', manual_pause = 1, owner = COALESCE(owner, 'WhatsApp Business') WHERE id = ?").run(id);
     return;
   }
-  if (previous && (previous.manual_pause || previous.status === 'humano' ||
-      (previous.option === 5 && previous.status === 'pendente'))) {
+  const queuedForTeam = previous?.status === 'pendente' &&
+    (previous.option === 5 || (previous.option === 4 && previous.step === trackingStep.escalated));
+  if (previous?.manual_pause || previous?.status === 'humano' || queuedForTeam) {
     if (!selection || now() - at > 120000) return;
     resumeChatbot(id);
     previous = get(id);
@@ -269,7 +278,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   const requestedChoice = greeting ? request : choice;
 
   let replied = false;
-  const respond = async (message, welcome = true, contact = null, list = false, buttons = false) => {
+  const respond = async (message, welcome = true, contact = null, list = false, buttons = false, followUp = null) => {
     if (replied || (!demo && now() - at > 120000)) return;
     replied = true;
     if (!demo && messageId && now() - at < 117500) {
@@ -282,7 +291,8 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       if (salutation) reply = greet(message);
       else if (firstContact && welcome) reply = `Olá! ${message}`;
     }
-    return send(id, reply, 'Natus', buttons, contact, list);
+    await send(id, reply, 'Natus', buttons, contact, list);
+    if (followUp) await send(id, followUp.text, 'Natus', followUp.buttons);
   };
   const showMenu = () => {
     const saved = db.prepare('SELECT name FROM whatsapp_saved_contacts WHERE id = ?').get(id)?.name;
@@ -301,8 +311,32 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   const asksForHelp = /^(?:preciso (?:de )?ajuda|pode(?:m)? me ajudar|tenho (?:uma )?duvida|(?:quero|gostaria de) (?:saber mais|(?:ter )?(?:mais )?informacoes))(?: por favor)?$/;
   const needsOptions = !request || asksForHelp.test(request);
   const wantsMenu = /^(?:menu|(?:quero )?voltar (?:ao|pro|para o) menu)$/.test(request);
+  const inTracking = previous?.option === 4 && ['pendente', 'natus'].includes(previous.status);
+  const awaitingTrackingCnpj = inTracking && previous.step === trackingStep.cnpj;
+  const trackingVote = selection === 'tracking-feedback' ? trackingVotePattern.exec(body) : null;
+  const typedTrackingVote = inTracking && previous.step === trackingStep.feedback && !selection
+    ? /^(sim|nao)$/.exec(request)?.[1]
+    : null;
+  if (trackingVote || typedTrackingVote) {
+    const invoice = trackingVote?.[2] ?? previous.tracking_invoice;
+    if (trackingVote?.[1] === 'yes' || typedTrackingVote === 'sim') {
+      db.prepare("UPDATE chats SET status = 'resolvido', option = 4, step = 0, owner = NULL, reminder = 0, alert = 0, tracking_invoice = NULL WHERE id = ?").run(id);
+      await respond('Estamos a disposição!!', false);
+    } else {
+      db.prepare("UPDATE chats SET status = 'natus', option = 4, step = ?, owner = NULL, reminder = 0, alert = 0, tracking_invoice = ? WHERE id = ?")
+        .run(trackingStep.cnpj, invoice, id);
+      await respond(trackingCnpjQuestion(invoice), false);
+    }
+    return;
+  }
+  if (awaitingTrackingCnpj && !selection && hasNumericCnpj(body)) {
+    db.prepare("UPDATE chats SET status = 'pendente', alert = 1, step = ? WHERE id = ?").run(trackingStep.escalated, id);
+    const order = previous.tracking_invoice ? ' da *NF ' + previous.tracking_invoice + '*' : '';
+    await respond('Recebi o CNPJ e estou encaminhando os dados' + order + ' para a equipe. Ela vai verificar e informar a localização atual do pacote. Por favor, aguarde o retorno.', false);
+    return;
+  }
   const customizationStep = previous?.option === 2 && previous.status === 'natus' ? previous.step : 0;
-  const menuChoice = selection === 'menu' || !customizationStep ? requestedChoice : '';
+  const menuChoice = selection === 'menu' || (!customizationStep && !awaitingTrackingCnpj) ? requestedChoice : '';
   if (menuChoice === '5' || /\b(?:outros assuntos|atendente|atendimento humano|falar com (?:uma pessoa|alguem))\b/.test(request)) {
     db.prepare("UPDATE chats SET option = 5, status = 'pendente', owner = NULL, reminder = 0, alert = 1, step = 0 WHERE id = ?").run(id);
     await respond(routes[5], false);
@@ -319,12 +353,13 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       return;
     }
   }
-  const inTracking = previous?.option === 4 && previous.status === 'pendente';
   const schoolStep = previous?.option === 1 && previous.status === 'natus' ? previous.step : 0;
+  const mentionsInvoice = /\b(?:nf|nota fiscal)\b/.test(request);
   const invoice = trackingInvoice(body) || (greeting ? trackingInvoice(request) : null);
-  if (invoice && ((!schoolStep && !customizationStep) || /\b(?:nf|nota fiscal)\b/.test(request))) {
+  if (invoice && (mentionsInvoice || (!schoolStep && !customizationStep && !awaitingTrackingCnpj))) {
     if (!inTracking) {
-      db.prepare("UPDATE chats SET option = 4, status = 'pendente', owner = NULL, reminder = 0, alert = 0, step = 1 WHERE id = ?").run(id);
+      db.prepare("UPDATE chats SET option = 4, status = 'pendente', owner = NULL, reminder = 0, alert = 0, step = ?, tracking_invoice = NULL WHERE id = ?")
+        .run(trackingStep.invoice, id);
     }
     let result;
     try {
@@ -348,14 +383,18 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       console.error(`Falha na leitura de rastreamento${error.code ? ` (${error.code})` : ''}.`);
     }
     result ??= formatTrackingTimeline(invoice);
-    await respond(result.text || result);
-    const needsAgent = result.needsAgent;
-    db.prepare('UPDATE chats SET step = ?, alert = ? WHERE id = ?').run(needsAgent ? 2 : 1, needsAgent ? 1 : 0, id);
+    const followUp = result.needsAgent ? {
+      text: trackingQuestion,
+      buttons: [['yes', 'Sim'], ['no', 'Não']].map(([vote, title]) => ({ id: 'tracking-' + vote + ':' + invoice, title })),
+    } : null;
+    if (!demo && now() - at > 120000) return;
+    db.prepare('UPDATE chats SET status = ?, step = ?, alert = 0, tracking_invoice = ? WHERE id = ?')
+      .run(followUp ? 'natus' : 'pendente', followUp ? trackingStep.feedback : trackingStep.invoice, followUp ? invoice : null, id);
+    await respond(result.text || result, true, null, false, false, followUp);
     return;
   }
-  const mentionsInvoice = /\b(?:nf|nota fiscal)\b/.test(request);
   const typedShortNumber = /^\d+$/.test(requestedChoice) && !/^[1-6]$/.test(requestedChoice);
-  if (inTracking && (mentionsInvoice || typedShortNumber)) {
+  if (inTracking && !awaitingTrackingCnpj && (mentionsInvoice || typedShortNumber)) {
     if (previous.step !== 2) await respond(invoiceQuestion, false);
     return;
   }
@@ -375,6 +414,10 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     [2, /\b(roupas?|camis(?:a|eta)s?|polos?|jalecos?|moletons?|producao|confeccao|fabricacao)\b/],
   ].find(([, pattern]) => pattern.test(normalized))?.[0];
   const option = /^[1-46]$/.test(menuChoice) ? Number(menuChoice) : requestedRoute ?? null;
+  if (awaitingTrackingCnpj && !selection && !wantsMenu && option === null) {
+    await respond(/\d/.test(body) ? 'Esse CNPJ parece inválido. Pode conferir e enviar novamente?' : trackingCnpjQuestion(previous.tracking_invoice), false);
+    return;
+  }
   const schoolSelection = selection === 'school';
   const stayingInSchool = schoolStep && !wantsMenu && !selection &&
     (option === null || (option === 2 && menuChoice !== '2' && !customItems.test(request) && !outsideAdventist.test(request)));
@@ -563,6 +606,7 @@ async function webhook(req, res, path) {
           if (menuRows.some(row => row.id === listReply?.id)) selection = 'menu';
           else if (isSchoolBuyerChoice(buttonReply?.id)) selection = 'school';
           else if (isCustomMinimumChoice(buttonReply?.id)) selection = 'custom-minimum';
+          else if (trackingVotePattern.test(buttonReply?.id ?? '')) selection = 'tracking-feedback';
           const location = message.type === 'location' ? message.location : null;
           const timestamp = Number(message.timestamp) * 1000;
           const receivedAt = now();
