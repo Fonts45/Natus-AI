@@ -126,7 +126,6 @@ export function formatTrackingTimeline(invoice, shipment = {}, tracking = null) 
   const parts = [headings.join('\n'), timeline.join('\n\n')];
   if (details.length) parts.push(['*Outros registros da transportadora*', ...details].join('\n'));
   if (events.length || knownDelivery) return parts.join('\n\n');
-  parts.push('Ainda não consegui confirmar a posição na transportadora. Vou encaminhar a consulta à equipe.');
   return { text: parts.join('\n\n'), needsAgent: true };
 }
 
