@@ -235,8 +235,8 @@ async function showTyping(messageId) {
   }
 }
 
-async function incoming(id, body, manual = false, profileName = null, at = now(), messageId = null) {
-  const previous = get(id);
+async function incoming(id, body, manual = false, profileName = null, at = now(), messageId = null, menuSelection = false) {
+  let previous = get(id);
   const firstContact = !manual && !db.prepare("SELECT 1 FROM messages WHERE chat = ? AND actor = 'Cliente' LIMIT 1").get(id);
   db.prepare(`
     INSERT INTO chats (id, activity, profile_name) VALUES (?, ?, ?)
@@ -249,8 +249,12 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     else db.prepare("UPDATE chats SET status = 'humano', manual_pause = 1, owner = COALESCE(owner, 'WhatsApp Business') WHERE id = ?").run(id);
     return;
   }
-  if (previous?.manual_pause || previous?.status === 'humano') return;
-  if (previous?.option === 5 && previous.status === 'pendente') return;
+  if (previous && (previous.manual_pause || previous.status === 'humano' ||
+      (previous.option === 5 && previous.status === 'pendente'))) {
+    if (!menuSelection || now() - at > 120000) return;
+    resumeChatbot(id);
+    previous = get(id);
+  }
 
   const choice = body.trim().toLowerCase();
   const normalized = choice.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -506,14 +510,17 @@ async function webhook(req, res, path) {
           const id = manual ? message.to : message.from;
           if (typeof message.id !== 'string' || !message.id || !/^\d{7,20}$/.test(id)) continue;
           if (!manual && (id === digits(officialNumber) || ['reaction', 'system', 'unsupported'].includes(message.type))) continue;
-          const body = message.interactive?.list_reply?.id || message.interactive?.button_reply?.id || message.text?.body || `[${message.type || 'Anexo'}]`;
+          const listReply = message.interactive?.list_reply;
+          const body = listReply?.id || message.interactive?.button_reply?.id || message.text?.body || `[${message.type || 'Anexo'}]`;
+          const menuSelection = message.type === 'interactive' && message.interactive?.type === 'list_reply' &&
+            menuRows.some(row => row.id === listReply?.id);
           const timestamp = Number(message.timestamp) * 1000;
           const receivedAt = now();
           if (!manual && (!Number.isSafeInteger(timestamp) || timestamp < receivedAt - 120000 || timestamp > receivedAt + 300000)) continue;
           const at = Number.isSafeInteger(timestamp) && timestamp > 0 && timestamp <= receivedAt + 300000 ? timestamp : receivedAt;
           // A retried webhook must not trigger another outbound reply, even after a send error.
           if (!db.prepare('INSERT OR IGNORE INTO received VALUES (?)').run(message.id).changes) continue;
-          await incoming(id, body, manual, profiles.get(id) || null, at, message.id);
+          await incoming(id, body, manual, profiles.get(id) || null, at, message.id, menuSelection);
         }
       }
     }
