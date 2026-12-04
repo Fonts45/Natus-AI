@@ -269,7 +269,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       if (now() - at > 120000) return;
     }
     let reply = message;
-    if (contact) await send(id, greet(contact.intro));
+    if (contact) await send(id, contact.intro);
     else if (!list) {
       if (salutation) reply = greet(message);
       else if (firstContact && welcome) reply = `Olá! ${message}`;
