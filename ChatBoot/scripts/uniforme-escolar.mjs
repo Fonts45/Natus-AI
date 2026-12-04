@@ -18,6 +18,7 @@ const buyerButtons = [
   { id: 'school-family', title: 'Pessoa física' },
   { id: 'school-institution', title: 'Instituição da rede' },
 ];
+export const isSchoolBuyerChoice = id => buyerButtons.some(button => button.id === id);
 const familyPattern = /\b(?:pessoa fisica|sou (?:uma? )?(?:pai|mae|alun[oa])|responsavel (?:por |pelo |pela )?(?:um |uma )?alun[oa]|meu filho|minha filha|compra particular|para uso pessoal)\b/;
 const institutionPattern = /^(?:instituicao(?: da rede)?|pessoa juridica|empresa|sou da escola)$|\b(?:represento (?:a|uma) (?:escola|colegio|instituicao)|(?:falo|compro) em nome d[ao] (?:escola|colegio|instituicao)|sou d[ao] (?:secretaria|direcao|compras))\b/;
 const cnpjPattern = /(?<![a-z0-9])[a-z0-9]{2}\.?[a-z0-9]{3}\.?[a-z0-9]{3}\/?[a-z0-9]{4}-?\d{2}(?![a-z0-9])/i;
