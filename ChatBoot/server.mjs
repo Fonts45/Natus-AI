@@ -151,7 +151,7 @@ const routes = {
   5: 'Recebi sua mensagem. Vou encaminhá-la à equipe de atendimento. Por favor, aguarde.',
 };
 const defaultKnowledge = 'A Natu Vale atende pedidos de uniformes e produtos personalizados. O pedido mínimo para uniformes e produtos personalizados é de 100 peças. O prazo médio de produção é de 45 a 60 dias, conforme o volume e a complexidade. Valores, disponibilidade e datas específicas devem ser confirmados pela equipe. Para rastrear um pedido, o cliente pode usar a opção 4 ou informar o número da NF.';
-const lookUpShipment = createTracking(env, fetch, invoice => expedition?.shipment(invoice));
+const lookUpShipment = createTracking(env, fetch, invoice => expedition?.shipment(invoice, { includeUnlinked: true }));
 const trackingAttempts = new Map();
 const schoolUniform = createSchoolUniformFlow({ routesKey: env.NATUS_GOOGLE_ROUTES_API_KEY?.trim() });
 const aiModel = env.NATUS_AI_MODEL?.trim();
@@ -355,8 +355,9 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   }
   const schoolStep = previous?.option === 1 && previous.status === 'natus' ? previous.step : 0;
   const mentionsInvoice = /\b(?:nf|nota fiscal)\b/.test(request);
-  const invoice = trackingInvoice(body) || (greeting ? trackingInvoice(request) : null);
-  if (invoice && (mentionsInvoice || (!schoolStep && !customizationStep && !awaitingTrackingCnpj))) {
+  const suppliedInvoice = trackingInvoice(body) || (greeting ? trackingInvoice(request) : null);
+  if (suppliedInvoice && (mentionsInvoice || (!schoolStep && !customizationStep && !awaitingTrackingCnpj))) {
+    const invoice = String(Number(suppliedInvoice));
     if (!inTracking) {
       db.prepare("UPDATE chats SET option = 4, status = 'pendente', owner = NULL, reminder = 0, alert = 0, step = ?, tracking_invoice = NULL WHERE id = ?")
         .run(trackingStep.invoice, id);
@@ -364,6 +365,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     let result;
     try {
       if (demo) {
+        result = null;
         if (invoice === '6000') {
           result = formatTrackingTimeline(invoice, { carrier: 'Transportadora de demonstração' }, {
             frete: { previsaoEntrega: '2026-12-03' },
@@ -382,12 +384,20 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     } catch (error) {
       console.error(`Falha na leitura de rastreamento${error.code ? ` (${error.code})` : ''}.`);
     }
-    result ??= formatTrackingTimeline(invoice);
+    if (!demo && now() - at > 120000) return;
+    if (result == null) {
+      db.prepare("UPDATE chats SET status = 'natus', step = ?, alert = 0, tracking_invoice = NULL WHERE id = ?")
+        .run(trackingStep.invoice, id);
+      const message = result === null
+        ? 'A nota fiscal *' + suppliedInvoice + '* não foi localizada na nossa base de rastreamento. Confira o número na nota e envie novamente, por favor.'
+        : 'Não foi possível consultar o rastreamento neste momento. Por favor, tente novamente mais tarde.';
+      await respond(message, false);
+      return;
+    }
     const followUp = result.needsAgent ? {
       text: trackingQuestion,
       buttons: [['yes', 'Sim'], ['no', 'Não']].map(([vote, title]) => ({ id: 'tracking-' + vote + ':' + invoice, title })),
     } : null;
-    if (!demo && now() - at > 120000) return;
     db.prepare('UPDATE chats SET status = ?, step = ?, alert = 0, tracking_invoice = ? WHERE id = ?')
       .run(followUp ? 'natus' : 'pendente', followUp ? trackingStep.feedback : trackingStep.invoice, followUp ? invoice : null, id);
     await respond(result.text || result, true, null, false, false, followUp);
