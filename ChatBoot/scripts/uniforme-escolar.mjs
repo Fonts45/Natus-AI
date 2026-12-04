@@ -26,7 +26,7 @@ const buyerButtons = [
 export const isSchoolBuyerChoice = id => buyerButtons.some(button => button.id === id);
 const familyPattern = /\b(?:pessoa fisica|sou (?:uma? )?(?:pai|mae|alun[oa])|responsavel (?:por |pelo |pela )?(?:um |uma )?alun[oa]|meu filho|minha filha|compra particular|para uso pessoal)\b/;
 const institutionPattern = /^(?:instituicao(?: da rede)?|pessoa juridica|empresa|sou da escola)$|\b(?:represento (?:a|uma) (?:escola|colegio|instituicao)|(?:falo|compro) em nome d[ao] (?:escola|colegio|instituicao)|sou d[ao] (?:secretaria|direcao|compras))\b/;
-const cnpjPattern = /(?<![a-z0-9])[a-z0-9]{2}\.?[a-z0-9]{3}\.?[a-z0-9]{3}\/?[a-z0-9]{4}-?\d{2}(?![a-z0-9])/i;
+const cnpjPattern = /(?<![\p{L}\p{N}])(?:\d{14}|\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})(?![\p{L}\p{N}])/u;
 const cepPattern = /\b\d{5}-?\d{3}\b/;
 const statePattern = /^(?:AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)$/;
 const distanceFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
@@ -34,47 +34,11 @@ const distanceFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1
 const familyPolicy = 'Vendemos uniformes escolares exclusivamente para instituições da Rede Adventista.';
 const askAddress = 'Para encontrar uma escola próxima, envie seu CEP, informe rua, cidade e UF ou compartilhe sua localização pelo WhatsApp.';
 const askCnpj = 'Qual é o CNPJ da unidade ou da mantenedora da Rede Adventista?';
-const review = 'Não consegui confirmar o vínculo desse CNPJ com a Rede Adventista. Vou encaminhar a consulta para a equipe verificar.';
 export const schoolProfilePrompt = 'Você procura uniforme escolar para uso pessoal ou representa uma instituição da Rede Adventista?';
-
-const publishedCnpjs = [
-  // Colégios da região leste de São Paulo e sua mantenedora.
-  // https://educadventista.com.br/
-  // https://s.educacaoadventista.org.br/escola/arquivos/RciLKeomJuF7X25Kmrg4EjAIUeR31YUC8bTlQRjv.pdf
-  '43586122009685', '43586122003725', '43586122003806', '43586122002087',
-  '43586122004373', '43586122002672', '43586122020735', '43586122021707', '43586122000114',
-  // Colégio de Padre Miguel, mantenedora e unidades do Espírito Santo.
-  // https://s.educacaoadventista.org.br/escola/arquivos/K5JOlf5S19bmsJ3xYY7QztxX5oQhekv4bM8ps658.pdf
-  // https://s.educacaoadventista.org.br/escola/arquivos/gWjP07xyd6LzN0nuSdnVpZpBre1kTezA4ZC152Tq.pdf
-  '73686370002818', '73686370000106', '73686370022258', '73686370001170',
-  '73686370006058', '73686370019893', '73686370019117', '73686370022924',
-  // Mantenedoras e escolas do Rio Grande do Sul.
-  // https://s.educacaoadventista.org.br/escola/arquivos/n2BYfyrtBBZWzaUPDP90BWMFWvowdHouTubiyMMY.pdf
-  // https://s.educacaoadventista.org.br/escola/arquivos/lCsp96lbJxwmkOkRUFer5iw2qTqQ24agwlNTG00A.pdf
-  '76726884000128', '87115838007111', '87115838002586', '87115838000885', '87115838001180',
-  '87115838006735', '87115838004872', '87115838004104', '87115838008002', '87115838000702',
-  '87115838008436', '87115838001857', '87115838000370', '87115838006573', '87115838000451',
-  '87115838001695', '87115838000966', '87115838001938',
-];
 
 const normalize = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const digits = value => String(value ?? '').replace(/\D/g, '');
-const cleanCnpj = value => String(value ?? '').toUpperCase().replace(/[.\s/-]/g, '');
-
-function validCnpj(cnpj) {
-  if (!/^[A-Z0-9]{12}\d{2}$/.test(cnpj) || /^(.)\1{13}$/.test(cnpj)) return false;
-  const checkDigit = length => {
-    let sum = 0;
-    for (let index = 0; index < length; index++) {
-      const weight = 2 + ((length - 1 - index) % 8);
-      sum += (cnpj.charCodeAt(index) - 48) * weight;
-    }
-    const remainder = sum % 11;
-    return remainder < 2 ? 0 : 11 - remainder;
-  };
-  return checkDigit(12) === Number(cnpj[12]) && checkDigit(13) === Number(cnpj[13]);
-}
 
 function coordinates(latitude, longitude) {
   if (String(latitude ?? '').trim() === '' || String(longitude ?? '').trim() === '') return null;
@@ -165,8 +129,7 @@ async function schoolRouteMessage(school, intro, originText, sharedPoint, routes
     '\n\nConsulte a secretaria da escola sobre como adquirir o uniforme.';
 }
 
-export function createSchoolUniformFlow(additionalCnpjs = '', routesKey = '') {
-  const approved = new Set([...publishedCnpjs, ...additionalCnpjs.split(/[,;\n]/).map(cleanCnpj).filter(validCnpj)]);
+export function createSchoolUniformFlow({ routesKey = '' } = {}) {
   let schools = [];
   let refreshAt = 0;
   async function schoolDirectory() {
@@ -181,21 +144,6 @@ export function createSchoolUniformFlow(additionalCnpjs = '', routesKey = '') {
       refreshAt = Date.now() + 60 * 1000;
     }
     return schools;
-  }
-
-  async function confirmInstitution(cnpj) {
-    if (approved.has(cnpj)) return true;
-    if (!/^\d{14}$/.test(cnpj)) return false;
-    const [registration, directory] = await Promise.all([
-      readJson('https://brasilapi.com.br/api/cnpj/v1/' + cnpj),
-      schoolDirectory(),
-    ]);
-    const tradeName = normalize(registration?.nome_fantasia);
-    return Number(registration?.situacao_cadastral) === 2 && tradeName.includes('adventist') &&
-      digits(registration?.cnpj) === cnpj && directory.some(school =>
-        normalize(school.nome) === tradeName && normalize(school.cidade) === normalize(registration.municipio) &&
-        school.estado === registration.uf && /^\d{8}$/.test(digits(school.cep)) &&
-        digits(school.cep) === digits(registration.cep));
   }
 
   async function locateSchool(body, location) {
@@ -255,12 +203,9 @@ export function createSchoolUniformFlow(additionalCnpjs = '', routesKey = '') {
       return { step: addressStep, message: 'Ainda não consegui localizar uma unidade próxima. Envie o CEP ou compartilhe sua localização pelo WhatsApp.\n\nVocê também pode consultar o localizador oficial:\n' + schoolFinder };
     }
 
-    const supplied = body.match(cnpjPattern)?.[0];
-    if (supplied) {
-      const cnpj = cleanCnpj(supplied);
-      if (!validCnpj(cnpj)) return { step: cnpjStep, message: 'Esse CNPJ parece inválido. Pode conferir e enviar novamente?' };
-      if (await confirmInstitution(cnpj)) return { step: 0, contact: true };
-      return { step: 0, handoff: true, message: review };
+    if (cnpjPattern.test(body)) return { step: 0, contact: true };
+    if (step === cnpjStep && /\d/.test(body)) {
+      return { step: cnpjStep, message: 'Esse CNPJ parece inválido. Pode conferir e enviar novamente?' };
     }
 
     if (step === cnpjStep || body === 'school-institution' || institutionPattern.test(request) || /\bcnpj\b/.test(request)) {
