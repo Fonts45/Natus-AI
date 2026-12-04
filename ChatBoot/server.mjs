@@ -144,7 +144,7 @@ const routes = {
 const defaultKnowledge = 'A Natu Vale atende pedidos de uniformes e produtos personalizados. O pedido mínimo de produção informado no site é de 100 a 200 peças, conforme o modelo. O prazo médio de produção é de 45 a 60 dias, conforme o volume e a complexidade. Valores, disponibilidade e datas específicas devem ser confirmados pela equipe. Para rastrear um pedido, o cliente pode usar a opção 4 ou informar o número da NF.';
 const lookUpShipment = createTracking(env, fetch, invoice => expedition?.shipment(invoice));
 const trackingAttempts = new Map();
-const schoolUniform = createSchoolUniformFlow(env.NATUS_ADVENTIST_CNPJS);
+const schoolUniform = createSchoolUniformFlow(env.NATUS_ADVENTIST_CNPJS, env.NATUS_GOOGLE_ROUTES_API_KEY?.trim());
 const aiModel = env.NATUS_AI_MODEL?.trim();
 const readAutomation = () => {
   const stored = settingsDb.prepare('SELECT config FROM automation_settings WHERE id = 1').get();
