@@ -145,7 +145,7 @@ const routes = {
 const defaultKnowledge = 'A Natu Vale atende pedidos de uniformes e produtos personalizados. O pedido mínimo para uniformes e produtos personalizados é de 100 peças. O prazo médio de produção é de 45 a 60 dias, conforme o volume e a complexidade. Valores, disponibilidade e datas específicas devem ser confirmados pela equipe. Para rastrear um pedido, o cliente pode usar a opção 4 ou informar o número da NF.';
 const lookUpShipment = createTracking(env, fetch, invoice => expedition?.shipment(invoice));
 const trackingAttempts = new Map();
-const schoolUniform = createSchoolUniformFlow(env.NATUS_ADVENTIST_CNPJS, env.NATUS_GOOGLE_ROUTES_API_KEY?.trim());
+const schoolUniform = createSchoolUniformFlow({ routesKey: env.NATUS_GOOGLE_ROUTES_API_KEY?.trim() });
 const aiModel = env.NATUS_AI_MODEL?.trim();
 const readAutomation = () => {
   const stored = settingsDb.prepare('SELECT config FROM automation_settings WHERE id = 1').get();
@@ -398,9 +398,8 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     const step = schoolSelection || requestedChoice === '1' ? 0 : schoolStep;
     const result = await schoolUniform({ step, body, request, location });
     if (!demo && now() - at > 120000) return;
-    const status = result.handoff ? 'pendente' : result.step ? 'natus' : 'resolvido';
-    db.prepare('UPDATE chats SET option = ?, status = ?, owner = NULL, reminder = 0, alert = ?, step = ? WHERE id = ?')
-      .run(result.handoff ? 5 : 1, status, Number(Boolean(result.handoff)), result.step, id);
+    db.prepare('UPDATE chats SET option = 1, status = ?, owner = NULL, reminder = 0, alert = 0, step = ? WHERE id = ?')
+      .run(result.step ? 'natus' : 'resolvido', result.step, id);
     if (result.contact) {
       const contact = contactCards[1];
       await respond(contact.name + ' · +' + contact.number, false, contact);
@@ -499,7 +498,6 @@ async function importExpedition(req, res) {
   if (!expedition) fail(503, 'O armazenamento da expedição ainda precisa ser configurado no servidor.');
   return reply(res, 200, expedition.importSnapshot(JSON.parse(await readBody(req, 4 * 1024 * 1024))));
 }
-
 
 function contactName(value) {
   if (typeof value !== 'string') return '';
