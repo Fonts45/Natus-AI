@@ -1,5 +1,15 @@
 const catalogUrl = 'https://api-usuario.educacaoadventista.org.br/api/v1/encontre-uma-escola/localizacao';
 const schoolFinder = 'https://www.encontreumaescola.com.br/mapa';
+const schoolTypes = new Set(['Escola', 'Colégio', 'Internato']);
+const verifiedMapLocations = new Map([
+  // O campus e o endereço constam no site do colégio.
+  // https://ipae.org.br/o-colegio/
+  ['ipae', {
+    name: 'IPAE – Colégio Adventista de Petrópolis',
+    address: 'Rodovia BR-040, km 68, Araras, Petrópolis - RJ, CEP 25725-650',
+    placeId: 'ChIJAaokwloHmQARbxzewAsi0So',
+  }],
+]);
 const profileStep = 1;
 const cnpjStep = 2;
 const addressStep = 3;
@@ -103,12 +113,16 @@ async function findCep(address) {
 }
 
 function schoolMapMessage(school, closest) {
-  const address = [school.endereco, school.cidade + ' - ' + school.estado, school.cep].filter(Boolean).join(', ');
+  const verified = verifiedMapLocations.get(school.dominio);
+  const name = verified?.name ?? school.nome;
+  const address = verified?.address ??
+    [school.endereco, school.cidade + ' - ' + school.estado, school.cep].filter(Boolean).join(', ');
   const map = new URL('https://www.google.com/maps/search/');
   map.searchParams.set('api', '1');
-  map.searchParams.set('query', school.point ? school.point.lat + ',' + school.point.lng : address);
-  const intro = closest ? 'A unidade mais próxima que encontrei é' : 'Encontrei esta unidade no CEP informado';
-  return intro + ' *' + school.nome + '*.\n' + address + '\n' + map +
+  map.searchParams.set('query', name + ', ' + address);
+  if (verified) map.searchParams.set('query_place_id', verified.placeId);
+  const intro = closest ? 'A unidade mais próxima que encontrei' : 'Unidade no CEP informado';
+  return intro + '\n\n*' + name + '*\n' + address + '\n' + map +
     '\n\nConsulte a secretaria da escola sobre como adquirir o uniforme.';
 }
 
@@ -121,7 +135,7 @@ export function createSchoolUniformFlow(additionalCnpjs = '') {
     const catalog = await readJson(catalogUrl);
     const entries = catalog?.result?.data;
     if (Array.isArray(entries) && entries.length) {
-      schools = entries.filter(school => school?.nome && school.endereco && school.cidade &&
+      schools = entries.filter(school => schoolTypes.has(school?.entidade) && school.nome && school.endereco && school.cidade &&
         statePattern.test(school.estado)).map(school => ({ ...school, point: coordinates(school.latitude, school.longitude) }));
       refreshAt = Date.now() + 12 * 60 * 60 * 1000;
     } else {
