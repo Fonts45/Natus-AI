@@ -132,7 +132,7 @@ const invoiceQuestion = 'Qual seria a *Nota Fiscal* da sua encomenda?';
 const contactCards = {
   1: { name: 'Natu Vale - Uniforme Escolar', number: '5524981419394', intro: 'Estou encaminhando o número responsável por essa área:' },
   2: { name: 'Natu Vale – Produtos Personalizados', number: '5524981019000', intro: 'Estou encaminhando o número do nosso *Gerente de Produção Personalizada*:' },
-  3: { name: 'Natu Vale – Departamento Pessoal', number: '5524993956947', intro: 'Estou encaminhando o número do nosso *Departamento Pessoal*:' },
+  3: { name: 'Natu Vale – Departamento Pessoal', number: '5524993956947', intro: 'Envie o seu currículo para esse número:' },
   6: { name: 'Natu Vale – Uniforme da Equipe', number: '5524992823430', intro: 'Estou encaminhando o número responsável por essa área:' },
 };
 const routes = {
