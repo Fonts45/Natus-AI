@@ -86,6 +86,7 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('chats') WHERE name = 'tracking
 const chatColumns = new Set(db.prepare("SELECT name FROM pragma_table_info('chats')").all().map(row => row.name));
 for (const [column, type] of Object.entries({
   tracking_carrier: 'TEXT', tracking_cnpj: 'TEXT', tracking_queued_at: 'INTEGER', custom_minimum_offer: 'INTEGER',
+  sabbath_notice: 'TEXT',
 })) {
   if (!chatColumns.has(column)) db.exec('ALTER TABLE chats ADD COLUMN ' + column + ' ' + type);
 }
@@ -219,8 +220,24 @@ function record(id, actor, body, at = now()) {
   db.prepare('INSERT INTO messages (chat, actor, body, at) VALUES (?, ?, ?, ?)').run(id, actor, body, at);
 }
 
-async function send(id, body, actor = 'Natus', buttons = false, contact = null, list = false) {
+const sabbathMessage = 'A Natu Vale é uma empresa adventista. Nosso atendimento está em pausa para a guarda do sábado, um período de adoração e descanso. Voltamos no *sábado às 18h*, no horário de Brasília. Agradecemos a compreensão!';
+const sabbathClock = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Sao_Paulo', weekday: 'short', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23',
+});
+
+function sabbathAt(at) {
+  const { weekday, hour, year, month, day } = Object.fromEntries(sabbathClock.formatToParts(at).map(part => [part.type, part.value]));
+  if (weekday === 'Fri' && Number(hour) >= 17) return year + '-' + month + '-' + day;
+  if (weekday === 'Sat' && Number(hour) < 18) {
+    // Use Friday's local date for both sides of midnight.
+    return new Date(Date.UTC(Number(year), Number(month) - 1, Number(day) - 1)).toISOString().slice(0, 10);
+  }
+  return null;
+}
+
+async function send(id, body, actor = 'Natus', buttons = false, contact = null, list = false, sabbathNotice = null) {
   if (!demo) {
+    if (actor === 'Natus' && sabbathAt(now()) !== sabbathNotice) return false;
     const payload = contact
       ? { type: 'contacts', contacts: [{
           name: { formatted_name: contact.name, first_name: contact.name },
@@ -243,6 +260,15 @@ async function send(id, body, actor = 'Natus', buttons = false, contact = null, 
     if (!response.ok) throw new Error(`WhatsApp recusou a mensagem (HTTP ${response.status}).`);
   }
   record(id, actor, body);
+  return true;
+}
+
+async function sendSabbathNotice(id) {
+  const sabbath = sabbathAt(now());
+  if (!sabbath || get(id)?.sabbath_notice === sabbath) return;
+  if (await send(id, sabbathMessage, 'Natus', false, null, false, sabbath)) {
+    db.prepare('UPDATE chats SET sabbath_notice = ? WHERE id = ?').run(sabbath, id);
+  }
 }
 
 const resumeCommand = body => /^natus$/i.test(body.trim());
@@ -291,8 +317,14 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   }
   const queuedForTeam = previous?.status === 'pendente' &&
     (previous.option === 5 || (previous.option === 4 && previous.step === trackingStep.escalated));
-  if (previous?.manual_pause || previous?.status === 'humano' || queuedForTeam) {
-    if (!selection || now() - at > 120000) return;
+  const humanHandling = previous?.manual_pause || previous?.status === 'humano' || queuedForTeam;
+  if (humanHandling && (!selection || now() - at > 120000)) return;
+  if (!demo) {
+    if (now() - at > 120000) return;
+    if (sabbathAt(now())) return sendSabbathNotice(id);
+    if (sabbathAt(at)) return;
+  }
+  if (humanHandling) {
     resumeChatbot(id);
     previous = get(id);
   }
@@ -311,18 +343,21 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   const respond = async (message, welcome = true, contact = null, list = false, buttons = false, followUp = null) => {
     if (replied || (!demo && now() - at > 120000)) return;
     replied = true;
+    if (!demo && sabbathAt(now())) return sendSabbathNotice(id);
     if (!demo && messageId && now() - at < 117500) {
       await showTyping(messageId);
       if (now() - at > 120000) return;
     }
     let reply = message;
-    if (contact) await send(id, contact.intro);
+    if (contact) {
+      if (!await send(id, contact.intro)) return sendSabbathNotice(id);
+    }
     else if (!list) {
       if (salutation) reply = greet(message);
       else if (firstContact && welcome) reply = `Olá! ${message}`;
     }
-    await send(id, reply, 'Natus', buttons, contact, list);
-    if (followUp) await send(id, followUp.text, 'Natus', followUp.buttons);
+    if (!await send(id, reply, 'Natus', buttons, contact, list)) return sendSabbathNotice(id);
+    if (followUp && !await send(id, followUp.text, 'Natus', followUp.buttons)) return sendSabbathNotice(id);
   };
   const sendContact = option => {
     const card = contactCards[option];
