@@ -62,6 +62,7 @@ export function openExpedition({ directory, hosted = false, demo = false }) {
     SELECT nf, carrier AS transportadora, cnpj, dispatched, estimated, delivered
     FROM expedition_shipments WHERE nf = ? AND cnpj IS NOT NULL
   `);
+  const hasInvoice = db.prepare('SELECT 1 FROM expedition_shipments WHERE nf = ? LIMIT 1');
   const recordSnapshot = db.prepare('INSERT OR REPLACE INTO expedition_snapshot VALUES (1, ?, ?)');
   const insert = db.prepare('INSERT INTO expedition_shipments (nf, carrier, cnpj, dispatched, estimated, delivered) VALUES (?, ?, ?, ?, ?, ?)');
   const counts = db.prepare(`
@@ -79,9 +80,10 @@ export function openExpedition({ directory, hosted = false, demo = false }) {
 
   return {
     close: () => db.close(),
-    shipment(invoice) {
+    shipment(invoice, { includeUnlinked = false } = {}) {
       if (!snapshot.get()) return undefined;
-      return byInvoice.get(invoice) ?? null;
+      const match = byInvoice.get(invoice);
+      return match ?? (includeUnlinked && hasInvoice.get(invoice) ? { nf: invoice, cnpj: null } : null);
     },
     importSnapshot(payload) {
       const { timestamp, rows } = normalizeSnapshot(payload);
