@@ -9,6 +9,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { sameSecret, verifyWebhook } from './scripts/verificar-webhook.mjs';
 import { createTracking, formatTrackingTimeline, trackingInvoice, trackingPrompt } from './scripts/rastrear-pedido.mjs';
 import { openExpedition } from './scripts/expedicao.mjs';
+import { createSchoolUniformFlow, schoolProfilePrompt } from './scripts/uniforme-escolar.mjs';
 
 const env = process.env;
 const demo = process.argv.includes('--demo');
@@ -134,7 +135,7 @@ const contactCards = {
   6: { name: 'Natu Vale – Uniforme da Equipe', number: '5524992823430', intro: 'Estou encaminhando o número responsável por essa área:' },
 };
 const routes = {
-  1: 'Vou encaminhar você para o WhatsApp responsável pelo atendimento de uniformes da Educação Adventista, no número +55 24 98141-9394.\nhttps://wa.me/5524981419394',
+  1: schoolProfilePrompt,
   2: 'Vou encaminhar você para o WhatsApp responsável pelos produtos personalizados, no número +55 24 98101-9000. Envie para esse número fotos de referência de como você quer que seu pedido fique.\nhttps://wa.me/5524981019000',
   3: 'Entre em contato com o Departamento Pessoal pelo WhatsApp +55 24 99395-6947. Informe a área ou função de interesse, suas habilidades e experiências. Envie seu currículo junto com a mensagem.\nhttps://wa.me/5524993956947',
   4: invoiceQuestion,
@@ -143,6 +144,7 @@ const routes = {
 const defaultKnowledge = 'A Natu Vale atende pedidos de uniformes e produtos personalizados. O pedido mínimo de produção informado no site é de 100 a 200 peças, conforme o modelo. O prazo médio de produção é de 45 a 60 dias, conforme o volume e a complexidade. Valores, disponibilidade e datas específicas devem ser confirmados pela equipe. Para rastrear um pedido, o cliente pode usar a opção 4 ou informar o número da NF.';
 const lookUpShipment = createTracking(env, fetch, invoice => expedition?.shipment(invoice));
 const trackingAttempts = new Map();
+const schoolUniform = createSchoolUniformFlow(env.NATUS_ADVENTIST_CNPJS);
 const aiModel = env.NATUS_AI_MODEL?.trim();
 const readAutomation = () => {
   const stored = settingsDb.prepare('SELECT config FROM automation_settings WHERE id = 1').get();
@@ -196,7 +198,8 @@ async function send(id, body, actor = 'Natus', buttons = false, contact = null, 
           } } }
       : buttons
       ? { type: 'interactive', interactive: { type: 'button', body: { text: body }, action: {
-          buttons: ['Sim', 'Não'].map(title => ({ type: 'reply', reply: { id: title, title } })),
+          buttons: (buttons === true ? ['Sim', 'Não'].map(title => ({ id: title, title })) : buttons)
+            .map(reply => ({ type: 'reply', reply })),
         } } }
       : { type: 'text', text: { body } };
     const response = await fetch(`${phoneEndpoint}/messages`, {
@@ -235,7 +238,7 @@ async function showTyping(messageId) {
   }
 }
 
-async function incoming(id, body, manual = false, profileName = null, at = now(), messageId = null, menuSelection = false) {
+async function incoming(id, body, manual = false, profileName = null, at = now(), messageId = null, menuSelection = false, location = null) {
   let previous = get(id);
   const firstContact = !manual && !db.prepare("SELECT 1 FROM messages WHERE chat = ? AND actor = 'Cliente' LIMIT 1").get(id);
   db.prepare(`
@@ -265,7 +268,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   const requestedChoice = greeting ? request : choice;
 
   let replied = false;
-  const respond = async (message, welcome = true, contact = null, list = false) => {
+  const respond = async (message, welcome = true, contact = null, list = false, buttons = false) => {
     if (replied || (!demo && now() - at > 120000)) return;
     replied = true;
     if (!demo && messageId && now() - at < 117500) {
@@ -278,7 +281,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       if (salutation) reply = greet(message);
       else if (firstContact && welcome) reply = `Olá! ${message}`;
     }
-    return send(id, reply, 'Natus', false, contact, list);
+    return send(id, reply, 'Natus', buttons, contact, list);
   };
   const showMenu = () => {
     const saved = db.prepare('SELECT name FROM whatsapp_saved_contacts WHERE id = ?').get(id)?.name;
@@ -314,8 +317,9 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     }
   }
   const inTracking = previous?.option === 4 && previous.status === 'pendente';
+  const schoolStep = previous?.option === 1 && previous.status === 'natus' ? previous.step : 0;
   const invoice = trackingInvoice(body) || (greeting ? trackingInvoice(request) : null);
-  if (invoice) {
+  if (invoice && (!schoolStep || /\b(?:nf|nota fiscal)\b/.test(request))) {
     if (!inTracking) {
       db.prepare("UPDATE chats SET option = 4, status = 'pendente', owner = NULL, reminder = 0, alert = 0, step = 1 WHERE id = ?").run(id);
     }
@@ -352,17 +356,35 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     if (previous.step !== 2) await respond(invoiceQuestion, false);
     return;
   }
-  const automation = readAutomation();
   const requestedRoute = [
     [4, /\b(rastre\w*|acompanhar (meu |o )?pedido|status (do |de |do meu )?pedido|cade (o |meu )?pedido|meu pedido (chega|foi enviado))\b/],
     [3, /\b(curriculo|vaga[s]?|emprego|trabalhar (com voces|na natu vale)|trabalhe conosco)\b/],
+    [1, /\b(?:uniformes?|roupas?|camis(?:a|eta)s?) (?:(?:da |de |do )?(?:escola(?:r|res)?|colegio)|(?:de )?alunos?)\b/],
     [6, /\b(?:uniformes? da equipe$|(?=.*\badventist[ao]s?\b)(?=.*\b(?:equipe|professores|funcionarios)\b))/],
-    [1, /\b(uniformes? (?:da |de )?escola(?:r|res)?|uniformes? (?:de )?alunos?|adventist[ao]s?|roupas? escolares?)\b/],
+    [1, /\badventist[ao]s?\b/],
     [2, /\b(?:personaliz|customiz)\w*\b/],
     [1, /\buniformes?\b/],
     [2, /\b(roupas?|camis(?:a|eta)s?|polos?|jalecos?|moletons?|producao|confeccao|fabricacao)\b/],
   ].find(([, pattern]) => pattern.test(normalized))?.[0];
   const option = /^[1-46]$/.test(requestedChoice) ? Number(requestedChoice) : requestedRoute ?? null;
+  const stayingInSchool = schoolStep && !wantsMenu && !menuSelection &&
+    (option === null || (option === 2 && requestedChoice !== '2' && !/\b(?:personaliz|customiz)\w*\b/.test(request)));
+  if (option === 1 || stayingInSchool) {
+    const step = option === 1 && requestedChoice === '1' ? 0 : schoolStep;
+    const result = await schoolUniform({ step, body, request, location });
+    if (!demo && now() - at > 120000) return;
+    const status = result.handoff ? 'pendente' : result.step ? 'natus' : 'resolvido';
+    db.prepare('UPDATE chats SET option = ?, status = ?, owner = NULL, reminder = 0, alert = ?, step = ? WHERE id = ?')
+      .run(result.handoff ? 5 : 1, status, Number(Boolean(result.handoff)), result.step, id);
+    if (result.contact) {
+      const contact = contactCards[1];
+      await respond(contact.name + ' · +' + contact.number, false, contact);
+    } else {
+      await respond(result.message, false, null, false, result.buttons);
+    }
+    return;
+  }
+  const automation = readAutomation();
   if (option === null) {
     const asksMinimum = /\b(quantidade minima|pedido minimo|minimo de pecas)\b/.test(normalized);
     const asksLeadTime = /\b(prazo|quanto tempo|demora)\b/.test(normalized) && /\b(producao|fabricacao|produzir|fabricar|uniformes?|personalizad[oa]s?)\b/.test(normalized);
@@ -514,13 +536,14 @@ async function webhook(req, res, path) {
           const body = listReply?.id || message.interactive?.button_reply?.id || message.text?.body || `[${message.type || 'Anexo'}]`;
           const menuSelection = message.type === 'interactive' && message.interactive?.type === 'list_reply' &&
             menuRows.some(row => row.id === listReply?.id);
+          const location = message.type === 'location' ? message.location : null;
           const timestamp = Number(message.timestamp) * 1000;
           const receivedAt = now();
           if (!manual && (!Number.isSafeInteger(timestamp) || timestamp < receivedAt - 120000 || timestamp > receivedAt + 300000)) continue;
           const at = Number.isSafeInteger(timestamp) && timestamp > 0 && timestamp <= receivedAt + 300000 ? timestamp : receivedAt;
           // A retried webhook must not trigger another outbound reply, even after a send error.
           if (!db.prepare('INSERT OR IGNORE INTO received VALUES (?)').run(message.id).changes) continue;
-          await incoming(id, body, manual, profiles.get(id) || null, at, message.id, menuSelection);
+          await incoming(id, body, manual, profiles.get(id) || null, at, message.id, menuSelection, location);
         }
       }
     }
