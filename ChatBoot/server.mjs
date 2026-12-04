@@ -124,7 +124,7 @@ const menuRows = [
   { id: '2', title: '💚 Uniforme Personalizado' },
   { id: '3', title: '🌿 Trabalhe Conosco' },
   { id: '4', title: '🔎 Rastrear Pedido' },
-  { id: '5', title: '👤 Outros Assuntos' },
+  { id: '5', title: '⭐ Outros Assuntos', description: 'Elogios ou Observações' },
 ];
 const invoiceQuestion = 'Qual seria a *Nota Fiscal* da sua encomenda?';
 const contactCards = {
@@ -138,7 +138,7 @@ const routes = {
   2: 'Vou encaminhar você para o WhatsApp responsável pelos produtos personalizados, no número +55 24 98101-9000. Envie para esse número fotos de referência de como você quer que seu pedido fique.\nhttps://wa.me/5524981019000',
   3: 'Entre em contato com o Departamento Pessoal pelo WhatsApp +55 24 99395-6947. Informe a área ou função de interesse, suas habilidades e experiências. Envie seu currículo junto com a mensagem.\nhttps://wa.me/5524993956947',
   4: invoiceQuestion,
-  5: 'Já está sendo direcionado. Você será atendido em breve!',
+  5: 'Recebi sua mensagem. Vou encaminhá-la à equipe de atendimento. Por favor, aguarde.',
 };
 const defaultKnowledge = 'A Natu Vale atende pedidos de uniformes e produtos personalizados. O pedido mínimo de produção informado no site é de 100 a 200 peças, conforme o modelo. O prazo médio de produção é de 45 a 60 dias, conforme o volume e a complexidade. Valores, disponibilidade e datas específicas devem ser confirmados pela equipe. Para rastrear um pedido, o cliente pode usar a opção 4 ou informar o número da NF.';
 const lookUpShipment = createTracking(env, fetch, invoice => expedition?.shipment(invoice));
@@ -250,6 +250,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     return;
   }
   if (previous?.manual_pause || previous?.status === 'humano') return;
+  if (previous?.option === 5 && previous.status === 'pendente') return;
 
   const choice = body.trim().toLowerCase();
   const normalized = choice.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -290,7 +291,11 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     return;
   }
   const wantsMenu = /^(?:menu|(?:quero )?voltar (?:ao|pro|para o) menu)$/.test(request);
-  const waitingForAgent = previous?.option === 5 && previous.status === 'pendente';
+  if (requestedChoice === '5' || /\b(?:outros assuntos|atendente|atendimento humano|falar com (?:uma pessoa|alguem))\b/.test(request)) {
+    db.prepare("UPDATE chats SET option = 5, status = 'pendente', owner = NULL, reminder = 0, alert = 1, step = 0 WHERE id = ?").run(id);
+    await respond(routes[5], false);
+    return;
+  }
   if (demo && previous?.reminder === 1 && previous.status !== 'resolvido') {
     if (choice === 'sim' || choice === 'não' || choice === 'nao') {
       if (choice === 'sim') {
@@ -336,28 +341,18 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     return;
   }
   if (inTracking) {
-    if (requestedChoice === '5' || /\batendente\b/i.test(choice)) {
-      await respond(routes[5], false);
-      db.prepare('UPDATE chats SET option = 5, step = 0, alert = 1 WHERE id = ?').run(id);
-    } else if (previous.step !== 2) {
-      await respond(invoiceQuestion, false);
-    }
+    if (previous.step !== 2) await respond(invoiceQuestion, false);
     return;
   }
   const automation = readAutomation();
   const requestedRoute = [
-    [5, /\b(outros assuntos|atendente|atendimento humano|falar com (uma pessoa|alguem))\b/],
     [4, /\b(rastre\w*|acompanhar (meu |o )?pedido|status (do |de |do meu )?pedido|cade (o |meu )?pedido|meu pedido (chega|foi enviado))\b/],
     [3, /\b(curriculo|vaga[s]?|emprego|trabalhar (com voces|na natu vale)|trabalhe conosco)\b/],
     [6, /\b(?:uniformes? da equipe$|(?=.*\badventist[ao]s?\b)(?=.*\b(?:equipe|professores|funcionarios)\b))/],
     [1, /\b(uniformes? (?:da |de )?escola(?:r|res)?|uniformes? (?:de )?alunos?|adventist[ao]s?|roupas? escolares?)\b/],
     [2, /\b(personaliz\w*|uniformes?|roupas?|camis(?:a|eta)s?|polos?|jalecos?|moletons?|producao|confeccao|fabricacao)\b/],
   ].find(([, pattern]) => pattern.test(normalized))?.[0];
-  const option = /^[1-6]$/.test(requestedChoice) ? Number(requestedChoice) : requestedRoute ?? null;
-  if (waitingForAgent && !wantsMenu && (option === null || option === 5)) {
-    await respond('Recebi sua mensagem. Você está na fila de atendimento e a equipe poderá ver o que você escreveu. Se quiser voltar ao atendimento automático, digite “menu”.');
-    return;
-  }
+  const option = /^[1-46]$/.test(requestedChoice) ? Number(requestedChoice) : requestedRoute ?? null;
   if (option === null) {
     const asksMinimum = /\b(quantidade minima|pedido minimo|minimo de pecas)\b/.test(normalized);
     const asksLeadTime = /\b(prazo|quanto tempo|demora)\b/.test(normalized) && /\b(producao|fabricacao|produzir|fabricar|uniformes?|personalizad[oa]s?)\b/.test(normalized);
@@ -369,10 +364,8 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       return;
     }
   }
-  db.prepare("UPDATE chats SET option = ?, status = ?, owner = NULL, reminder = 0, alert = ?, step = ? WHERE id = ?")
-    .run(option, contactCards[option] ? 'resolvido' : option === 5 ? 'pendente' : 'natus',
-      option === 5 ? 1 : 0, option === 4 ? 1 : 0, id);
-  if (option === 4) db.prepare("UPDATE chats SET status = 'pendente' WHERE id = ?").run(id);
+  db.prepare("UPDATE chats SET option = ?, status = ?, owner = NULL, reminder = 0, alert = 0, step = ? WHERE id = ?")
+    .run(option, contactCards[option] ? 'resolvido' : option === 4 ? 'pendente' : 'natus', option === 4 ? 1 : 0, id);
   if (wantsMenu) {
     await showMenu();
     return;
@@ -414,7 +407,7 @@ function serial(action) {
 
 async function reminders() {
   if (!demo) return;
-  const due = db.prepare("SELECT id FROM chats WHERE option IN (4, 5) AND status IN ('pendente', 'humano') AND reminder = 0 AND activity <= ?")
+  const due = db.prepare("SELECT id FROM chats WHERE option = 4 AND status IN ('pendente', 'humano') AND reminder = 0 AND activity <= ?")
     .all(now() - 20 * 60 * 1000);
   for (const { id } of due) {
     try {
