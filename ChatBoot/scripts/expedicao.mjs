@@ -51,6 +51,9 @@ export function openExpedition({ directory, hosted = false, demo = false }) {
   db.exec(`
     PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS expedition_snapshot (id INTEGER PRIMARY KEY CHECK (id = 1), source_at INTEGER NOT NULL, imported_at INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS expedition_sync (
+      id INTEGER PRIMARY KEY CHECK (id = 1), started_at INTEGER NOT NULL, failed_at INTEGER NOT NULL, reason TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS expedition_shipments (
       id INTEGER PRIMARY KEY, nf TEXT NOT NULL, carrier TEXT NOT NULL, cnpj TEXT,
       dispatched TEXT, estimated TEXT, delivered TEXT
@@ -63,7 +66,17 @@ export function openExpedition({ directory, hosted = false, demo = false }) {
     FROM expedition_shipments WHERE nf = ? AND cnpj IS NOT NULL
   `);
   const hasInvoice = db.prepare('SELECT 1 FROM expedition_shipments WHERE nf = ? LIMIT 1');
+  const invoiceCarriers = db.prepare('SELECT DISTINCT carrier FROM expedition_shipments WHERE nf = ? LIMIT 2');
   const recordSnapshot = db.prepare('INSERT OR REPLACE INTO expedition_snapshot VALUES (1, ?, ?)');
+  const recordFailure = db.prepare(`
+    INSERT INTO expedition_sync VALUES (1, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET started_at = excluded.started_at, failed_at = excluded.failed_at, reason = excluded.reason
+    WHERE excluded.started_at >= expedition_sync.started_at
+  `);
+  const syncFailure = db.prepare(`
+    SELECT failed_at, reason FROM expedition_sync
+    WHERE started_at > COALESCE((SELECT imported_at FROM expedition_snapshot WHERE id = 1), 0)
+  `);
   const insert = db.prepare('INSERT INTO expedition_shipments (nf, carrier, cnpj, dispatched, estimated, delivered) VALUES (?, ?, ?, ?, ?, ?)');
   const counts = db.prepare(`
     SELECT COUNT(*) AS total, COUNT(delivered) AS delivered, COUNT(cnpj) AS linked
@@ -85,6 +98,13 @@ export function openExpedition({ directory, hosted = false, demo = false }) {
       const match = byInvoice.get(invoice);
       return match ?? (includeUnlinked && hasInvoice.get(invoice) ? { nf: invoice, cnpj: null } : null);
     },
+    carrier(invoice) {
+      const matches = invoiceCarriers.all(invoice);
+      return matches.length === 1 ? matches[0].carrier : null;
+    },
+    recordFailure(reason, startedAt = Date.now()) {
+      recordFailure.run(startedAt, Date.now(), reason);
+    },
     importSnapshot(payload) {
       const { timestamp, rows } = normalizeSnapshot(payload);
       db.exec('BEGIN IMMEDIATE');
@@ -94,6 +114,7 @@ export function openExpedition({ directory, hosted = false, demo = false }) {
           throw expeditionError(409, 'O painel já tem uma atualização mais recente.');
         }
         if (previous && timestamp === previous.source_at) {
+          recordSnapshot.run(timestamp, Date.now());
           db.exec('COMMIT');
           return counts.get();
         }
@@ -112,7 +133,8 @@ export function openExpedition({ directory, hosted = false, demo = false }) {
       const total = countMatches.get(...args).total;
       const pages = Math.max(1, Math.ceil(total / limit));
       const current = Math.min(page, pages);
-      return { ...counts.get(), snapshot: snapshot.get() ?? null, carriers: carriers.all().map(row => row.carrier),
+      return { ...counts.get(), snapshot: snapshot.get() ?? null, syncFailure: syncFailure.get() ?? null,
+        carriers: carriers.all().map(row => row.carrier),
         matches: total, pages, page: current, rows: search.all(...args, limit, (current - 1) * limit) };
     },
   };

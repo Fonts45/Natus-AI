@@ -73,6 +73,7 @@
     <div><dt>Entregues na planilha</dt><dd id="delivered">—</dd></div>
     <div><dt>Com emissor confirmado</dt><dd id="linked">—</dd></div>
   </dl>
+  <p class="feedback" id="sync-status" role="status" hidden></p>
   <p class="feedback" id="feedback" role="status" hidden></p>
   <section class="surface" aria-label="Envios da Natu Vale">
     <form class="filters" id="filters">
@@ -122,11 +123,28 @@
   let loading;
   let tracking;
   let searchDelay;
+  const syncStatus = el('sync-status');
+  const syncReasons = {
+    preparo: 'A planilha não pôde ser preparada no computador do escritório.',
+    envio: 'O computador do escritório não confirmou o envio.',
+    importacao: 'O servidor não conseguiu importar a atualização.',
+  };
 
   function feedback(target, message, error = false) {
+    if (target.textContent === message && target.dataset.error === String(error)) return;
     target.textContent = message;
     target.dataset.error = String(error);
     target.hidden = !message;
+  }
+
+  function displaySyncStatus(snapshot, failure) {
+    el('last-update').textContent = snapshot ? `Última atualização bem-sucedida em ${date.format(snapshot.imported_at)}` :
+      'A primeira atualização da planilha ainda está pendente.';
+    const outdated = snapshot && Date.now() - snapshot.source_at >= 24 * 60 * 60 * 1000;
+    const alerts = [];
+    if (failure) alerts.push(`Falha em ${date.format(failure.failed_at)}. ${syncReasons[failure.reason] || 'A atualização não foi concluída.'}`);
+    if (outdated) alerts.push('A base exibida tem mais de 24 horas.');
+    feedback(syncStatus, alerts.join(' '), Boolean(alerts.length));
   }
 
   async function api(path, options) {
@@ -185,7 +203,7 @@
       carrier.value = result.carriers.includes(selectedCarrier) ? selectedCarrier : '';
       page = result.page;
       for (const key of ['total', 'delivered', 'linked']) el(key).textContent = number.format(result[key]);
-      el('last-update').textContent = result.snapshot ? `Planilha importada em ${date.format(result.snapshot.imported_at)}` : 'A primeira atualização da planilha ainda está pendente.';
+      displaySyncStatus(result.snapshot, result.syncFailure);
       el('page-info').textContent = `${number.format(result.matches)} envios · página ${page} de ${result.pages}`;
       previous.disabled = page <= 1;
       next.disabled = page >= result.pages;
@@ -194,6 +212,7 @@
     } catch (error) {
       if (signal.aborted) return;
       el('last-update').textContent = 'Base de envios indisponível.';
+      feedback(syncStatus, '');
       emptyTable(error.message);
     }
   }
@@ -233,6 +252,7 @@
       feedback(el('feedback'), `${number.format(result.total)} envios salvos.`);
     } catch (error) {
       feedback(el('import-feedback'), error.message, true);
+      void refresh();
     } finally {
       el('submit-import').disabled = false;
       el('cancel-import').disabled = false;
@@ -263,6 +283,9 @@
   }
   trackingDialog.addEventListener('close', () => tracking?.abort());
   void refresh();
+  setInterval(() => {
+    if (!document.hidden && !importDialog.open && !trackingDialog.open && document.activeElement !== query) void refresh();
+  }, 60000);
 </script>
 </body>
 </html>

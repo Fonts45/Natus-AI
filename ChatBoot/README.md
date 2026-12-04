@@ -38,9 +38,9 @@ O painel com login e o webhook da Meta precisam do servidor Node.js. As credenci
 
 ### Respostas automáticas
 
-No painel, abra **Configurar respostas**. A aba **Respostas manuais** guarda os cinco textos fixos do menu. Uma escolha pelo número da opção sempre usa o texto salvo. A aba **Respostas com IA** permite editar a base da NVC e ativar respostas a perguntas livres. Quando a IA precisa de ajuda, a conversa entra na fila humana.
+Em **Configurar respostas → Mensagens automáticas**, edite as mensagens usadas nos fluxos do WhatsApp e o mínimo de peças personalizadas. Salve para aplicar à próxima mensagem do cliente. A aba **Perguntas abertas** permite acrescentar um fato público por linha para o modelo consultar.
 
-Para habilitar a IA, rode o Ollama no mesmo computador ou servidor do ChatBoot e defina `NATUS_AI_MODEL` com o nome de um modelo já baixado. O ChatBoot usa o endpoint local `http://127.0.0.1:11434/api/chat`. Em produção, a variável pode ser definida em `dados-locais/meta.local.env`. Na demonstração, defina a variável no PowerShell antes de executar `node .\server.mjs --demo` dentro de `ChatBoot`. As configurações ficam em `dados-locais/`, nos bancos `natus-demo-settings.sqlite` e `natus.sqlite`.
+O Natus responde perguntas cobertas pela base do site oficial. Para ampliar a cobertura, defina `NATUS_AI_MODEL` com o nome do modelo. Com Ollama local, o ChatBoot usa `http://127.0.0.1:11434/api/chat`. No Render, configure `NATUS_AI_URL` com o endereço HTTPS de um servidor que implemente a API do Ollama e `NATUS_AI_TOKEN` se o serviço exigir autenticação. O modelo seleciona fatos aprovados com confiança estimada de pelo menos 90%. Quando faltam dados para responder, o Natus mostra o menu clicável. As configurações são salvas em `natus.sqlite` ou `natus-demo-settings.sqlite`, conforme o ambiente.
 
 No portfólio empresarial da NVC, confirme quem administra a conta que contém o número. Se o número estiver sob gestão do ChatPro, confirme a titularidade e se será preciso migrá-lo antes da troca. Confirme também a elegibilidade para usar o mesmo número no aplicativo WhatsApp Business e na API.
 
@@ -83,7 +83,7 @@ node --env-file=dados-locais/meta.local.env scripts/sincronizar-rastreamento.mjs
 
 Use **Importar atualização** para enviar `dados-locais/natus-expedicao.json` ao painel. Uma atualização válida substitui a visão anterior em uma transação. A base guarda NF, transportadora, CNPJ emissor quando confirmado, data de envio, previsão e data de entrega. A planilha original e os PDFs ficam na rede da empresa.
 
-Para sincronizar pelo computador da empresa, configure `NATUS_EXPEDITION_SYNC_URL` com a URL HTTPS do serviço e o mesmo `NATUS_EXPEDITION_SYNC_TOKEN` privado tanto no computador quanto no serviço hospedado. Agende o comando abaixo para rodar depois da atualização da planilha, em uma conta com acesso às pastas. O token só autoriza enviar atualizações da expedição.
+Para sincronizar pelo computador da empresa, configure `NATUS_EXPEDITION_SYNC_URL` com a URL HTTPS do serviço e o mesmo `NATUS_EXPEDITION_SYNC_TOKEN` privado tanto no computador quanto no serviço hospedado. Agende o comando abaixo para rodar depois da atualização da planilha, em uma conta com acesso às pastas. O painel mostra a última atualização bem-sucedida e sinaliza quando a base tem mais de 24 horas. A versão atual do sincronizador também registra falhas de leitura ou envio enquanto consegue alcançar o Render.
 
 ```powershell
 node --env-file=dados-locais/meta.local.env scripts/sincronizar-rastreamento.mjs --sincronizar

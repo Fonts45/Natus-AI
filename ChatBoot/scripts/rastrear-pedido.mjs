@@ -126,7 +126,7 @@ export function formatTrackingTimeline(invoice, shipment = {}, tracking = null) 
   const parts = [headings.join('\n'), timeline.join('\n\n')];
   if (details.length) parts.push(['*Outros registros da transportadora*', ...details].join('\n'));
   if (events.length || knownDelivery) return parts.join('\n\n');
-  return { text: parts.join('\n\n'), needsAgent: true };
+  return { text: parts.join('\n\n'), needsAgent: true, carrier };
 }
 
 export async function buildShipmentIndex(env) {

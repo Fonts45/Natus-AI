@@ -40,7 +40,6 @@ export const schoolProfilePrompt = 'Você procura uniforme escolar para uso pess
 const normalize = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const digits = value => String(value ?? '').replace(/\D/g, '');
-
 function coordinates(latitude, longitude) {
   if (String(latitude ?? '').trim() === '' || String(longitude ?? '').trim() === '') return null;
   const lat = Number(latitude);
@@ -196,7 +195,7 @@ export function createSchoolUniformFlow({ routesKey = '' } = {}) {
       : null;
   }
 
-  return async function schoolUniform({ step, body, request, location }) {
+  return async function schoolUniform({ step, body, request, location, profilePrompt = schoolProfilePrompt }) {
     if (step === addressStep || body === 'school-family' || familyPattern.test(request)) {
       const result = await locateSchool(body, location);
       if (result) return { step: 0, message: step === addressStep ? result : familyPolicy + '\n\n' + result };
@@ -214,7 +213,7 @@ export function createSchoolUniformFlow({ routesKey = '' } = {}) {
     }
     return {
       step: profileStep,
-      message: schoolProfilePrompt,
+      message: profilePrompt,
       buttons: buyerButtons,
     };
   };

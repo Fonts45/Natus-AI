@@ -1,15 +1,11 @@
-const minimum = 100;
+export const defaultCustomMinimum = 100;
 const quantityStep = 1;
 const minimumStep = 2;
-const minimumButtons = [
-  { id: 'custom-minimum-yes', title: 'Sim' },
-  { id: 'custom-minimum-no', title: 'Não' },
-];
-const invitation = 'Nossa quantidade mínima é de ' + minimum + ' peças. Você gostaria de seguir com ' + minimum + ' peças?';
+const minimumChoicePattern = /^custom-minimum-(?:yes(?::[1-9]\d{0,5})?|no)$/;
 const minimumQuestion = /\b(?:quantidade minima|pedido minimo|minimo de pecas)\b/;
 
 export const customQuantityPrompt = 'Quantas peças você gostaria de produzir?';
-export const isCustomMinimumChoice = id => minimumButtons.some(button => button.id === id);
+export const isCustomMinimumChoice = id => minimumChoicePattern.test(id);
 
 const values = {
   um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9,
@@ -45,28 +41,40 @@ function requestedQuantity(body) {
   return parts.reduce((sum, part) => sum + part, 0);
 }
 
-export function customOrder({ step, body, request, minimumChoice }) {
+export function customOrder({ step, body, request, minimumChoice, minimum = defaultCustomMinimum,
+  offeredMinimum = null, quantityPrompt = customQuantityPrompt, closing = 'Estamos a disposição!!' }) {
+  const proposeMinimum = () => ({
+    step: minimumStep,
+    minimumOffer: minimum,
+    message: 'Nossa quantidade mínima é de ' + minimum + ' peças. Você gostaria de seguir com ' + minimum + ' peças?',
+    buttons: [
+      { id: 'custom-minimum-yes:' + minimum, title: 'Sim' },
+      { id: 'custom-minimum-no', title: 'Não' },
+    ],
+  });
   if (minimumChoice) {
-    return body === 'custom-minimum-yes' ? { step: 0, contact: true } : { step: 0, message: 'Estamos a disposição!!' };
+    if (body === 'custom-minimum-no') return { step: 0, message: closing };
+    const accepted = Number(body.split(':')[1] ?? defaultCustomMinimum);
+    return accepted >= minimum ? { step: 0, contact: true } : proposeMinimum();
   }
   if (step !== minimumStep && minimumQuestion.test(request)) {
-    return { step: quantityStep, message: 'Nossa quantidade mínima é de ' + minimum + ' peças.\n\n' + customQuantityPrompt };
+    return { step: quantityStep, message: 'Nossa quantidade mínima é de ' + minimum + ' peças.\n\n' + quantityPrompt };
   }
-  if (!step) return { step: quantityStep, message: customQuantityPrompt };
+  if (!step) return { step: quantityStep, message: quantityPrompt };
 
   const quantity = requestedQuantity(body);
   if (quantity !== null && quantity >= minimum) return { step: 0, contact: true };
-  if (quantity !== null) return { step: minimumStep, message: invitation, buttons: minimumButtons };
+  if (quantity !== null) return proposeMinimum();
 
   if (step === minimumStep) {
     if (/^(?:sim\b|claro\b|pode (?:seguir|prosseguir|continuar)\b|quero (?:seguir|prosseguir|continuar)\b)/.test(request) &&
         !/\d|\b(?:nao|mas|menos|entre)\b/.test(request)) {
-      return { step: 0, contact: true };
+      return (offeredMinimum ?? defaultCustomMinimum) >= minimum ? { step: 0, contact: true } : proposeMinimum();
     }
     if (/^(?:nao\b|prefiro nao\b|negativo\b)/.test(request)) {
-      return { step: 0, message: 'Estamos a disposição!!' };
+      return { step: 0, message: closing };
     }
-    return { step: minimumStep, message: invitation, buttons: minimumButtons };
+    return proposeMinimum();
   }
   return { step: quantityStep, message: 'Qual é o total de peças que você gostaria de produzir?' };
 }

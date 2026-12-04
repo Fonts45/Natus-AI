@@ -49,6 +49,11 @@ textarea{flex:1;min-width:160px;resize:vertical}
 #automation .switch { display: flex; align-items: center; gap: .55rem; }
 #automation [aria-pressed="true"] { background: #e7f0ea; }
 #automation-feedback { min-height: 1.5em; }
+#tracking-handoff { margin: .75rem 1rem; padding: .8rem 1rem; border: 1px solid #c8d8cc; border-radius: .75rem; background: #edf5ef; }
+#tracking-handoff h3 { margin: 0; font-size: 1rem; }
+#tracking-handoff dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: .6rem; margin: .5rem 0 0; }
+#tracking-handoff dt { font-size: .85rem; }
+#tracking-handoff dd { margin: .25rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
 summary{display:flex;align-items:center;gap:.7rem;list-style:none;cursor:pointer;margin-bottom:.65rem;border-radius:12px}
 summary::-webkit-details-marker{display:none}
 summary::after{
@@ -499,6 +504,15 @@ main:has(#workspace:not([hidden])) { max-width: 1560px; padding: 1rem clamp(.75r
 <button data-action="release">Devolver ao Natus</button>
 <button data-action="resolve">Encerrar conversa</button>
 </div></div>
+<section id="tracking-handoff" aria-labelledby="tracking-handoff-title" hidden>
+  <h3 id="tracking-handoff-title">Rastreio encaminhado à equipe</h3>
+  <dl>
+    <div><dt>Nota fiscal</dt><dd id="handoff-invoice"></dd></div>
+    <div><dt>CNPJ informado</dt><dd id="handoff-cnpj"></dd></div>
+    <div><dt>Transportadora</dt><dd id="handoff-carrier"></dd></div>
+    <div><dt>Desde o encaminhamento</dt><dd id="handoff-wait"></dd></div>
+  </dl>
+</section>
 <div class="chat-stage">
   <div id="empty-chat">
     <img src="/assets/logo-natu-vale.png" alt="" width="480" height="515">
@@ -524,25 +538,38 @@ main:has(#workspace:not([hidden])) { max-width: 1560px; padding: 1rem clamp(.75r
   <div class="section">
     <h2>Configurar respostas</h2>
     <div class="actions" aria-label="Modo de programação">
-      <button type="button" data-config="manual" aria-controls="config-manual" aria-pressed="true">Respostas manuais</button>
-      <button type="button" data-config="ai" aria-controls="config-ai" aria-pressed="false">Respostas com IA</button>
+      <button type="button" data-config="manual" aria-controls="config-manual" aria-pressed="true">Mensagens automáticas</button>
+      <button type="button" data-config="ai" aria-controls="config-ai" aria-pressed="false">Perguntas abertas</button>
       <button type="button" id="close-automation">Fechar</button>
     </div>
   </div>
-  <form id="automation-form">
+  <form id="automation-form" novalidate>
     <fieldset id="config-manual">
-      <p>Edite o texto fixo enviado quando o cliente escolhe cada opção do menu.</p>
-      <label>1 · Uniformes<textarea name="1" required maxlength="4096" rows="3"></textarea></label>
-      <label>2 · Produtos personalizados<textarea name="2" required maxlength="4096" rows="3"></textarea></label>
-      <label>3 · Trabalhe Conosco<textarea name="3" required maxlength="4096" rows="3"></textarea></label>
-      <label>4 · Acompanhar pedido<textarea name="4" required maxlength="4096" rows="3"></textarea></label>
-      <label>5 · Falar com um atendente<textarea name="5" required maxlength="4096" rows="3"></textarea></label>
+      <p>Use *asteriscos* para negrito no WhatsApp. As mudanças valem a partir da próxima mensagem recebida.</p>
+      <label>Uniforme escolar · identificação do cliente<textarea name="schoolProfile" maxlength="900" rows="2"></textarea></label>
+      <label>Uniforme escolar · antes do contato<textarea name="schoolContact" maxlength="900" rows="2"></textarea></label>
+      <label>Uniforme da equipe · antes do contato<textarea name="teamContact" maxlength="900" rows="2"></textarea></label>
+      <label>Uniforme personalizado · quantidade desejada<textarea name="customQuantity" maxlength="900" rows="2"></textarea></label>
+      <label>Uniforme personalizado · mínimo de peças<input name="minimum" type="number" min="1" max="999999" step="1"></label>
+      <label>Uniforme personalizado · antes do contato<textarea name="customContact" maxlength="900" rows="2"></textarea></label>
+      <label>Trabalhe Conosco · antes do contato<textarea name="jobsContact" maxlength="900" rows="2"></textarea></label>
+      <label>Rastrear Pedido · solicitação da NF<textarea name="invoice" maxlength="900" rows="2"></textarea></label>
+      <label>Rastrear Pedido · confirmação de resposta<textarea name="trackingFeedback" maxlength="900" rows="2"></textarea></label>
+      <label>Rastrear Pedido · encaminhamento à equipe
+        <textarea name="trackingHandoff" maxlength="900" rows="3" aria-describedby="tracking-template"></textarea>
+        <small id="tracking-template">Use {pedido} para inserir “ da NF” e o número da nota.</small>
+      </label>
+      <label>Outros Assuntos · encaminhamento à equipe<textarea name="other" maxlength="900" rows="2"></textarea></label>
+      <label>Encerramento<textarea name="closing" maxlength="900" rows="2"></textarea></label>
     </fieldset>
     <fieldset id="config-ai" hidden>
-      <p>Nas perguntas livres, o Natus usa esta base e as mensagens recentes. Quando precisa de ajuda, encaminha para a equipe.</p>
+      <p>Em perguntas abertas, o Natus consulta informações confirmadas. Quando a resposta é incerta, mostra o menu clicável do WhatsApp.</p>
       <p id="ai-provider"></p>
-      <label class="switch"><input name="enabled" type="checkbox"> Ativar respostas com IA</label>
-      <label>Base de informações da Natu Vale<textarea name="knowledge" maxlength="12000" rows="8"></textarea></label>
+      <label class="switch"><input name="enabled" type="checkbox"> Usar o modelo nas perguntas abertas</label>
+      <label>Informações adicionais para o modelo
+        <textarea name="knowledge" maxlength="12000" rows="8" aria-describedby="knowledge-format"></textarea>
+        <small id="knowledge-format">Registre um fato público por linha.</small>
+      </label>
     </fieldset>
     <div class="actions"><button type="submit" class="primary">Salvar configurações</button></div>
     <p id="automation-feedback" role="status"></p>
@@ -563,7 +590,7 @@ const automationPanel = byId('automation');
 const automationForm = byId('automation-form');
 const automationFeedback = byId('automation-feedback');
 const configButtons = [...document.querySelectorAll('[data-config]')];
-const menuOptions = ['1', '2', '3', '4', '5'];
+const replyFields = [...byId('config-manual').querySelectorAll('textarea[name]')];
 const search = byId('search');
 const workspace = byId('workspace');
 const inbox = byId('queue');
@@ -668,7 +695,7 @@ function renderQueue() {
     avatar.setAttribute('aria-hidden', 'true');
     copy.className = 'queue-copy';
     title.textContent = displayContact(chat);
-    detail.textContent = chat.alert ? 'Precisa de atenção' : chat.preview || labels[chat.status];
+    detail.textContent = chat.alert ? (chat.option === 4 ? 'Rastreio pendente' : 'Precisa de atenção') : chat.preview || labels[chat.status];
     copy.append(title, detail);
     meta.className = 'queue-meta';
     if (chat.last_at) {
@@ -704,6 +731,21 @@ function renderQueue() {
   inbox.scrollTop = scrollPosition;
 }
 
+function renderTrackingHandoff(handoff) {
+  byId('tracking-handoff').hidden = !handoff;
+  if (!handoff) {
+    for (const key of ['invoice', 'cnpj', 'carrier', 'wait']) byId('handoff-' + key).textContent = '';
+    return;
+  }
+  const minutes = handoff.queuedAt == null ? null : Math.max(0, Math.floor((Date.now() - handoff.queuedAt) / 60000));
+  const wait = minutes === null ? 'Horário indisponível' : minutes === 0 ? 'Menos de 1 min' :
+    minutes < 60 ? minutes + ' min' : Math.floor(minutes / 60) + ' h ' + (minutes % 60) + ' min';
+  byId('handoff-invoice').textContent = handoff.invoice ?? 'Indisponível';
+  byId('handoff-cnpj').textContent = handoff.cnpj?.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') ?? 'Indisponível';
+  byId('handoff-carrier').textContent = handoff.carrier ?? 'Indisponível';
+  byId('handoff-wait').textContent = wait;
+}
+
 async function refresh() {
   if (loading) return;
   loading = true;
@@ -732,6 +774,7 @@ async function refresh() {
     workspace.dataset.view = chat ? 'chat' : 'inbox';
     renderQueue();
     byId('chat-heading').hidden = !chat;
+    renderTrackingHandoff(chat ? data.trackingHandoff : null);
     byId('empty-chat').hidden = Boolean(chat);
     messages.hidden = !chat;
     byId('contact').textContent = chat ? displayContact(chat) : '';
@@ -757,7 +800,7 @@ async function refresh() {
       renderedConversation = selected;
       messages.replaceChildren();
       let previousDate;
-      for (const message of data.messages) {
+      for (const message of data.messages.toSorted((a, b) => a.at - b.at || a.id - b.id)) {
         const day = dateLabel.format(message.at);
         if (day !== previousDate) {
           const divider = document.createElement('p');
@@ -909,12 +952,13 @@ automationButton.onclick = async event => {
   showError();
   try {
     const config = await api('/api/automation');
-    for (const option of menuOptions) automationForm.elements.namedItem(option).value = config.manual[option];
+    for (const field of replyFields) field.value = config.replies[field.name];
+    automationForm.elements.minimum.value = config.minimum;
     automationForm.elements.enabled.checked = config.enabled;
     automationForm.elements.knowledge.value = config.knowledge;
     byId('ai-provider').textContent = config.aiConfigured
-      ? 'Modelo local configurado.'
-      : 'Configure NATUS_AI_MODEL e inicie o Ollama para ativar a IA.';
+      ? 'Modelo configurado para consultar a base de respostas.'
+      : 'As respostas usam as informações confirmadas do site. O modelo ainda precisa ser configurado no servidor.';
     automationForm.elements.enabled.disabled = !config.aiConfigured;
     automationFeedback.textContent = '';
     automationPanel.hidden = false;
@@ -935,21 +979,28 @@ byId('close-automation').onclick = () => {
 };
 automationForm.onsubmit = async event => {
   event.preventDefault();
-  for (const option of menuOptions) {
-    const field = automationForm.elements.namedItem(option);
+  for (const field of replyFields) {
     if (!field.value.trim()) {
       configButtons[0].click();
-      automationFeedback.textContent = 'Preencha a resposta da opção ' + option + '.';
+      automationFeedback.textContent = 'Preencha o texto desta mensagem.';
       field.focus();
       return;
     }
+  }
+  const minimum = automationForm.elements.minimum.valueAsNumber;
+  if (!Number.isSafeInteger(minimum) || minimum < 1 || minimum > 999999) {
+    configButtons[0].click();
+    automationFeedback.textContent = 'Informe a quantidade mínima de peças.';
+    automationForm.elements.minimum.focus();
+    return;
   }
   const submit = event.submitter;
   submit.disabled = true;
   try {
     const fields = automationForm.elements;
     await api('/api/automation', {
-      manual: Object.fromEntries(menuOptions.map(option => [option, fields.namedItem(option).value])),
+      replies: Object.fromEntries(replyFields.map(field => [field.name, field.value])),
+      minimum,
       enabled: fields.enabled.checked,
       knowledge: fields.knowledge.value
     });
