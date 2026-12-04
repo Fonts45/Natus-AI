@@ -210,6 +210,15 @@ async function send(id, body, actor = 'Natus', buttons = false, contact = null, 
 
 const resumeCommand = body => /^natus$/i.test(body.trim());
 const resumeChatbot = id => db.prepare("UPDATE chats SET status = 'natus', manual_pause = 0, option = NULL, owner = NULL, reminder = 0, alert = 0, step = 0 WHERE id = ?").run(id);
+const openingGreeting = /^(?:(?:oi|oie|ola|opa|e ai|bom dia|boa tarde|boa noite|tudo bem|tudo bom|como vai|como esta|como voce esta)(?: |$))+/;
+const saoPauloHour = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' });
+
+function greetingForTime(at) {
+  const hour = Number(saoPauloHour.format(at));
+  if (hour >= 5 && hour < 12) return 'Bom dia';
+  if (hour >= 12 && hour < 18) return 'Boa tarde';
+  return 'Boa noite';
+}
 
 async function showTyping(messageId) {
   try {
@@ -242,6 +251,14 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   }
   if (previous?.manual_pause || previous?.status === 'humano') return;
 
+  const choice = body.trim().toLowerCase();
+  const normalized = choice.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const greeting = openingGreeting.exec(normalized)?.[0] || '';
+  const salutation = greeting ? greetingForTime(at) : '';
+  const greet = message => salutation ? `${salutation}!\n\n${message}` : message;
+  const request = normalized.slice(greeting.length);
+  const requestedChoice = greeting ? request : choice;
+
   let replied = false;
   const respond = async (message, welcome = true, contact = null, list = false) => {
     if (replied || (!demo && now() - at > 120000)) return;
@@ -250,25 +267,29 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       await showTyping(messageId);
       if (now() - at > 120000) return;
     }
-    if (contact) await send(id, contact.intro);
-    return send(id, firstContact && welcome ? `Olá! ${message}` : message, 'Natus', false, contact, list);
+    let reply = message;
+    if (contact) await send(id, greet(contact.intro));
+    else if (!list) {
+      if (salutation) reply = greet(message);
+      else if (firstContact && welcome) reply = `Olá! ${message}`;
+    }
+    return send(id, reply, 'Natus', false, contact, list);
   };
   const showMenu = () => {
     const saved = db.prepare('SELECT name FROM whatsapp_saved_contacts WHERE id = ?').get(id)?.name;
     const name = (saved || profileName || previous?.profile_name || '').replace(/[*_~\x60]/g, '').trim();
-    const greeting = name ? `Olá *${name}*!` : 'Olá!';
-    return respond(`${greeting}\n\nPara iniciarmos seu atendimento, selecione uma das opções abaixo:`, false, null, true);
+    const address = salutation || 'Olá';
+    const welcome = name ? `${address}, *${name}*!` : `${address}!`;
+    return respond(`${welcome}\n\nPara iniciarmos seu atendimento, selecione uma das opções abaixo:`, false, null, true);
   };
 
-  const choice = body.trim().toLowerCase();
-  const normalized = choice.normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, ' ').trim();
   const closing = /^(?:(?:nao|oi|ola|bom dia|boa tarde|boa noite|ok|certo|beleza|entendi|perfeito|ta bom|tudo certo) )*(?:(?:muito )?obrigad[oa]|valeu|agradeco|gratidao)(?: (?:mesmo|pela ajuda|pelo atendimento|pelo retorno|pelas informacoes|por tudo|bom dia|boa tarde|boa noite))*$/;
   if (closing.test(normalized)) {
     await respond('Estamos a disposição!!', false);
     db.prepare("UPDATE chats SET status = 'resolvido', option = NULL, owner = NULL, reminder = 0, alert = 0, step = 0 WHERE id = ?").run(id);
     return;
   }
-  const wantsMenu = /^(?:menu|(?:quero )?voltar (?:ao|pro|para o) menu)$/.test(normalized);
+  const wantsMenu = /^(?:menu|(?:quero )?voltar (?:ao|pro|para o) menu)$/.test(request);
   const waitingForAgent = previous?.option === 5 && previous.status === 'pendente';
   if (demo && previous?.reminder === 1 && previous.status !== 'resolvido') {
     if (choice === 'sim' || choice === 'não' || choice === 'nao') {
@@ -281,8 +302,8 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       return;
     }
   }
-  const inTracking = !wantsMenu && !/^[1-36]$/.test(choice) && previous?.option === 4 && previous.status === 'pendente';
-  const invoice = trackingInvoice(body);
+  const inTracking = !wantsMenu && !/^[1-36]$/.test(requestedChoice) && previous?.option === 4 && previous.status === 'pendente';
+  const invoice = trackingInvoice(body) || (greeting ? trackingInvoice(request) : null);
   if (invoice) {
     if (!inTracking) {
       db.prepare("UPDATE chats SET option = 4, status = 'pendente', owner = NULL, reminder = 0, alert = 0, step = 1 WHERE id = ?").run(id);
@@ -315,7 +336,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     return;
   }
   if (inTracking) {
-    if (choice === '5' || /\batendente\b/i.test(choice)) {
+    if (requestedChoice === '5' || /\batendente\b/i.test(choice)) {
       await respond(routes[5], false);
       db.prepare('UPDATE chats SET option = 5, step = 0, alert = 1 WHERE id = ?').run(id);
     } else if (previous.step !== 2) {
@@ -332,7 +353,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     [1, /\b(uniformes? (?:da |de )?escola(?:r|res)?|uniformes? (?:de )?alunos?|adventist[ao]s?|roupas? escolares?)\b/],
     [2, /\b(personaliz\w*|uniformes?|roupas?|camis(?:a|eta)s?|polos?|jalecos?|moletons?|producao|confeccao|fabricacao)\b/],
   ].find(([, pattern]) => pattern.test(normalized))?.[0];
-  const option = /^[1-6]$/.test(choice) ? Number(choice) : requestedRoute ?? null;
+  const option = /^[1-6]$/.test(requestedChoice) ? Number(requestedChoice) : requestedRoute ?? null;
   if (waitingForAgent && !wantsMenu && (option === null || option === 5)) {
     await respond('Recebi sua mensagem. Você está na fila de atendimento e a equipe poderá ver o que você escreveu. Se quiser voltar ao atendimento automático, digite “menu”.');
     return;
@@ -366,7 +387,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     await showMenu();
     return;
   }
-  if (/^(?:(?:oi|ola) )?(?:tudo bem|como vai|oi|ola|opa|bom dia|boa tarde|boa noite)$/.test(normalized)) {
+  if (greeting && !request) {
     await showMenu();
     return;
   }
