@@ -9,6 +9,11 @@ const verifiedMapLocations = new Map([
     address: 'Rodovia BR-040, km 68, Araras, Petrópolis - RJ, CEP 25725-650',
     placeId: 'ChIJAaokwloHmQARbxzewAsi0So',
   }],
+  // CEP da rua publicado no projeto pedagógico da rede e confirmado no Google Maps.
+  // https://s.educacaoadventista.org.br/escola/arquivos/QFiIP1zHVEtXpEuEVLvc5mHP8MeDY2vbdq3znP9C.pdf#page=128
+  ['itaborai', {
+    address: 'Rua Desembargador Ferreira Pinto, 721, Centro, Itaboraí - RJ, CEP 24800-205',
+  }],
 ]);
 const profileStep = 1;
 const cnpjStep = 2;
@@ -24,6 +29,7 @@ const institutionPattern = /^(?:instituicao(?: da rede)?|pessoa juridica|empresa
 const cnpjPattern = /(?<![a-z0-9])[a-z0-9]{2}\.?[a-z0-9]{3}\.?[a-z0-9]{3}\/?[a-z0-9]{4}-?\d{2}(?![a-z0-9])/i;
 const cepPattern = /\b\d{5}-?\d{3}\b/;
 const statePattern = /^(?:AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)$/;
+const distanceFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 
 const familyPolicy = 'Vendemos uniformes escolares exclusivamente para instituições da Rede Adventista.';
 const askAddress = 'Para encontrar uma escola próxima, envie seu CEP, informe rua, cidade e UF ou compartilhe sua localização pelo WhatsApp.';
@@ -77,9 +83,9 @@ function coordinates(latitude, longitude) {
   return Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && (lat !== 0 || lng !== 0) ? { lat, lng } : null;
 }
 
-async function readJson(url) {
+async function readJson(url, options = {}) {
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    const response = await fetch(url, { ...options, signal: AbortSignal.timeout(4000) });
     return response.ok ? await response.json() : null;
   } catch {
     return null;
@@ -113,21 +119,53 @@ async function findCep(address) {
   return ceps.size === 1 ? [...ceps][0] : null;
 }
 
-function schoolMapMessage(school, closest) {
+async function googleDrivingRoute(key, originWaypoint, destinationWaypoint) {
+  if (!key) return null;
+  const response = await readJson('https://routes.googleapis.com/directions/v2:computeRoutes', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Goog-Api-Key': key,
+      'X-Goog-FieldMask': 'routes.distanceMeters,geocodingResults',
+    },
+    body: JSON.stringify({ origin: originWaypoint, destination: destinationWaypoint, travelMode: 'DRIVE' }),
+  });
+  const { origin, destination } = response?.geocodingResults ?? {};
+  if ([origin, destination].some(waypoint => waypoint?.partialMatch || waypoint?.geocoderStatus?.code)) return null;
+  const meters = response?.routes?.[0]?.distanceMeters;
+  return Number.isInteger(meters) && meters >= 0 ? { meters, originPlaceId: origin?.placeId } : null;
+}
+
+async function schoolRouteMessage(school, intro, originText, sharedPoint, routesKey) {
   const verified = verifiedMapLocations.get(school.dominio);
   const name = verified?.name ?? school.nome;
   const address = verified?.address ??
     [school.endereco, school.cidade + ' - ' + school.estado, school.cep].filter(Boolean).join(', ');
-  const map = new URL('https://www.google.com/maps/search/');
+  const map = new URL('https://www.google.com/maps/dir/');
   map.searchParams.set('api', '1');
-  map.searchParams.set('query', name + ', ' + address);
-  if (verified) map.searchParams.set('query_place_id', verified.placeId);
-  const intro = closest ? 'A unidade mais próxima que encontrei' : 'Unidade no CEP informado';
-  return intro + '\n\n*' + name + '*\n' + address + '\n' + map +
+  map.searchParams.set('origin', sharedPoint ? sharedPoint.lat + ',' + sharedPoint.lng : originText);
+  map.searchParams.set('destination', name + ', ' + address);
+  if (verified?.placeId) map.searchParams.set('destination_place_id', verified.placeId);
+  map.searchParams.set('travelmode', 'driving');
+  if (map.href.length > 2048) return null;
+
+  const originWaypoint = sharedPoint
+    ? { location: { latLng: { latitude: sharedPoint.lat, longitude: sharedPoint.lng } } }
+    : { address: originText };
+  const destinationWaypoint = verified?.placeId ? { placeId: verified.placeId } : { address };
+  const route = await googleDrivingRoute(routesKey, originWaypoint, destinationWaypoint);
+  if (route?.originPlaceId) map.searchParams.set('origin_place_id', route.originPlaceId);
+
+  const distance = route
+    ? distanceFormat.format(route.meters < 1000 ? route.meters : route.meters / 1000) +
+      (route.meters < 1000 ? ' m' : ' km') + ' de carro, segundo o Google Maps'
+    : 'Abra o Google Maps para ver a distância e o percurso de carro.';
+  return intro + '\n\n*' + name + '*\n' + address +
+    '\n\n*Ponto de partida*\n' + originText + '\n\n' + distance + '\n' + map +
     '\n\nConsulte a secretaria da escola sobre como adquirir o uniforme.';
 }
 
-export function createSchoolUniformFlow(additionalCnpjs = '') {
+export function createSchoolUniformFlow(additionalCnpjs = '', routesKey = '') {
   const approved = new Set([...publishedCnpjs, ...additionalCnpjs.split(/[,;\n]/).map(cleanCnpj).filter(validCnpj)]);
   let schools = [];
   let refreshAt = 0;
@@ -161,17 +199,23 @@ export function createSchoolUniformFlow(additionalCnpjs = '') {
   }
 
   async function locateSchool(body, location) {
-    const point = coordinates(location?.latitude, location?.longitude);
+    const sharedPoint = coordinates(location?.latitude, location?.longitude);
     const rawCep = body.match(cepPattern)?.[0];
-    const address = point || rawCep ? null : parseAddress(body);
-    if (!point && !rawCep && !address) return null;
+    const withoutCep = body.replace(/[,;\s]+(?:cep\s*)?\d{5}-?\d{3}[.!]?\s*$/i, '');
+    const address = sharedPoint ? null : parseAddress(withoutCep);
+    if (!sharedPoint && ((!rawCep && !address) || body.length > 240)) return null;
+    const originText = sharedPoint ? 'Localização compartilhada no WhatsApp' : body.trim().replace(/\s+/g, ' ');
     const [directory, cep] = await Promise.all([
       schoolDirectory(),
       rawCep ? digits(rawCep) : address ? findCep(address) : null,
     ]);
     if (!directory.length) return null;
-    const geocoded = !point && cep ? await readJson('https://cep.awesomeapi.com.br/json/' + cep) : null;
-    const origin = point ?? coordinates(geocoded?.lat, geocoded?.lng);
+
+    const postal = !sharedPoint && cep ? await readJson('https://cep.awesomeapi.com.br/json/' + cep) : null;
+    const postalPoint = coordinates(postal?.lat, postal?.lng);
+    const matchesCity = !address || !postal?.city ||
+      (normalize(address.city) === normalize(postal.city) && address.uf === postal.state);
+    const origin = sharedPoint ?? (matchesCity ? postalPoint : null);
     if (origin) {
       let nearest = null;
       let best = Infinity;
@@ -183,11 +227,24 @@ export function createSchoolUniformFlow(additionalCnpjs = '') {
           best = distance;
         }
       }
-      return nearest && schoolMapMessage(nearest, true);
+      if (nearest) {
+        return schoolRouteMessage(nearest, 'A unidade mais próxima que encontrei', originText, sharedPoint, routesKey);
+      }
     }
-    if (!cep) return null;
-    const sameCep = directory.filter(school => digits(school.cep) === cep);
-    return sameCep.length === 1 ? schoolMapMessage(sameCep[0], false) : null;
+
+    const sameCep = cep ? directory.filter(school => digits(school.cep) === cep) : [];
+    if (sameCep.length === 1 && matchesCity) {
+      return schoolRouteMessage(sameCep[0], 'Unidade no CEP informado', originText, sharedPoint, routesKey);
+    }
+
+    const cepLocation = cep && !postal?.city ? await readJson('https://viacep.com.br/ws/' + cep + '/json/') : null;
+    const city = address?.city ?? postal?.city ?? cepLocation?.localidade;
+    const state = address?.uf ?? postal?.state ?? cepLocation?.uf;
+    const inCity = city && state ? directory.filter(school =>
+      normalize(school.cidade) === normalize(city) && school.estado === state) : [];
+    return inCity.length === 1
+      ? schoolRouteMessage(inCity[0], 'Unidade encontrada no município informado', originText, sharedPoint, routesKey)
+      : null;
   }
 
   return async function schoolUniform({ step, body, request, location }) {
