@@ -290,6 +290,8 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     db.prepare("UPDATE chats SET status = 'resolvido', option = NULL, owner = NULL, reminder = 0, alert = 0, step = 0 WHERE id = ?").run(id);
     return;
   }
+  const asksForHelp = /^(?:preciso (?:de )?ajuda|pode(?:m)? me ajudar|tenho (?:uma )?duvida|(?:quero|gostaria de) (?:saber mais|(?:ter )?(?:mais )?informacoes))(?: por favor)?$/;
+  const needsOptions = !request || asksForHelp.test(request);
   const wantsMenu = /^(?:menu|(?:quero )?voltar (?:ao|pro|para o) menu)$/.test(request);
   if (requestedChoice === '5' || /\b(?:outros assuntos|atendente|atendimento humano|falar com (?:uma pessoa|alguem))\b/.test(request)) {
     db.prepare("UPDATE chats SET option = 5, status = 'pendente', owner = NULL, reminder = 0, alert = 1, step = 0 WHERE id = ?").run(id);
@@ -307,7 +309,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       return;
     }
   }
-  const inTracking = !wantsMenu && !/^[1-36]$/.test(requestedChoice) && previous?.option === 4 && previous.status === 'pendente';
+  const inTracking = previous?.option === 4 && previous.status === 'pendente';
   const invoice = trackingInvoice(body) || (greeting ? trackingInvoice(request) : null);
   if (invoice) {
     if (!inTracking) {
@@ -340,7 +342,9 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     db.prepare('UPDATE chats SET step = ?, alert = ? WHERE id = ?').run(needsAgent ? 2 : 1, needsAgent ? 1 : 0, id);
     return;
   }
-  if (inTracking) {
+  const mentionsInvoice = /\b(?:nf|nota fiscal)\b/.test(request);
+  const typedShortNumber = /^\d+$/.test(requestedChoice) && !/^[1-6]$/.test(requestedChoice);
+  if (inTracking && (mentionsInvoice || typedShortNumber)) {
     if (previous.step !== 2) await respond(invoiceQuestion, false);
     return;
   }
@@ -364,9 +368,11 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       return;
     }
   }
-  db.prepare("UPDATE chats SET option = ?, status = ?, owner = NULL, reminder = 0, alert = 0, step = ? WHERE id = ?")
-    .run(option, contactCards[option] ? 'resolvido' : option === 4 ? 'pendente' : 'natus', option === 4 ? 1 : 0, id);
-  if (wantsMenu) {
+  if (!inTracking || option || wantsMenu) {
+    db.prepare("UPDATE chats SET option = ?, status = ?, owner = NULL, reminder = 0, alert = 0, step = ? WHERE id = ?")
+      .run(option, contactCards[option] ? 'resolvido' : option === 4 ? 'pendente' : 'natus', option === 4 ? 1 : 0, id);
+  }
+  if (wantsMenu || needsOptions) {
     await showMenu();
     return;
   }
@@ -376,15 +382,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     else await respond(routes[option], false);
     return;
   }
-  if (firstContact) {
-    await showMenu();
-    return;
-  }
-  if (greeting && !request) {
-    await showMenu();
-    return;
-  }
-  if (!automation.enabled || !aiModel) {
+  if (firstContact || !automation.enabled || !aiModel) {
     await showMenu();
     return;
   }
@@ -393,8 +391,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     await respond(answer);
     return;
   }
-  db.prepare("UPDATE chats SET option = 5, status = 'pendente', alert = 1 WHERE id = ?").run(id);
-  await respond(automation.manual[5]);
+  await showMenu();
 }
 
 // Serialize incoming messages, operator actions and reminders while updating a conversation.
