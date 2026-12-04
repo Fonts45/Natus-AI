@@ -354,7 +354,9 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     [3, /\b(curriculo|vaga[s]?|emprego|trabalhar (com voces|na natu vale)|trabalhe conosco)\b/],
     [6, /\b(?:uniformes? da equipe$|(?=.*\badventist[ao]s?\b)(?=.*\b(?:equipe|professores|funcionarios)\b))/],
     [1, /\b(uniformes? (?:da |de )?escola(?:r|res)?|uniformes? (?:de )?alunos?|adventist[ao]s?|roupas? escolares?)\b/],
-    [2, /\b(personaliz\w*|uniformes?|roupas?|camis(?:a|eta)s?|polos?|jalecos?|moletons?|producao|confeccao|fabricacao)\b/],
+    [2, /\b(?:personaliz|customiz)\w*\b/],
+    [1, /\buniformes?\b/],
+    [2, /\b(roupas?|camis(?:a|eta)s?|polos?|jalecos?|moletons?|producao|confeccao|fabricacao)\b/],
   ].find(([, pattern]) => pattern.test(normalized))?.[0];
   const option = /^[1-46]$/.test(requestedChoice) ? Number(requestedChoice) : requestedRoute ?? null;
   if (option === null) {
