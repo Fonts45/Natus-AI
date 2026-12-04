@@ -106,7 +106,7 @@ export function formatTrackingTimeline(invoice, shipment = {}, tracking = null) 
     const marker = index === current ? (fromCarrier ? ' · Etapa atual' : ' · Último registro') : '';
     const title = index === 0 && dispatched && !group.length ? 'Envio registrado' : stage;
     const lines = [reached ? `● *${title}${marker}*` : `○ ${title}${current > index ? ' (sem registro)' : ''}`];
-    if (index === 0 && dispatched) lines.push(`   *${dispatched}* · Envio na planilha da Natu Vale`);
+    if (index === 0 && dispatched) lines.push(`   *${dispatched}*`);
     if (index === 3 && !group.length && (deliveryFromCarrier || deliveryFromSheet)) {
       const delivery = deliveryFromCarrier || deliveryFromSheet;
       lines.push(`   *${delivery}${deliveryFromCarrier && destination ? ` · ${destination}` : ''}* · ${deliveryFromCarrier ? 'Confirmada pela transportadora' : 'Registrada na planilha da Natu Vale'}`);
