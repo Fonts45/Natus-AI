@@ -20,9 +20,9 @@ export const trackingPrompt = 'Para rastrear seu pedido, envie apenas o número 
 
 export function trackingInvoice(text) {
   const input = normalize(text);
-  if (/^\d{4,9}$/.test(input)) return invoiceNumber(input);
-  const numbers = [...new Set(Array.from(input.matchAll(invoiceLabel), match => invoiceNumber(match[1])))];
-  return numbers.length === 1 ? numbers[0] : null;
+  if (/^\d{4,9}$/.test(input)) return input;
+  const numbers = new Map(Array.from(input.matchAll(invoiceLabel), ([, number]) => [invoiceNumber(number), number]));
+  return numbers.size === 1 ? numbers.values().next().value : null;
 }
 
 function calendarDate(value) {
@@ -244,6 +244,13 @@ export function createTracking(env, request = fetch, getImportedShipment = () =>
         if (shipments.has(row.nf)) throw new Error('NF duplicada no índice de rastreamento.');
         shipments.set(row.nf, row);
       }
+      if (Array.isArray(data.rows)) {
+        for (const row of data.rows) {
+          if (typeof row?.nf === 'string' && /^[1-9]\d{0,8}$/.test(row.nf) && !shipments.has(row.nf)) {
+            shipments.set(row.nf, { nf: row.nf, cnpj: null });
+          }
+        }
+      }
       indexCache = { version, shipments };
     }
     return indexCache.shipments;
@@ -308,15 +315,10 @@ export function createTracking(env, request = fetch, getImportedShipment = () =>
   return async invoice => {
     const imported = getImportedShipment(invoice);
     if (imported !== undefined || indexPath) {
-      let match = imported;
-      if (match === undefined) {
-        try {
-          match = (await readIndex()).get(invoice);
-        } catch (error) {
-          if (error.code !== 'ENOENT') throw error;
-        }
-      }
-      if (!verifiedIssuer(match?.cnpj, invoice) || !match.transportadora) return null;
+      // Only a completed lookup can establish that the invoice is missing.
+      const match = imported === undefined ? (await readIndex()).get(invoice) : imported;
+      if (!match) return null;
+      if (!verifiedIssuer(match.cnpj, invoice) || !match.transportadora) return formatTrackingTimeline(invoice);
       const result = { carrier: match.transportadora, dispatched: match.dispatched, estimated: match.estimated, delivered: match.delivered };
       if (/^(jamef|brass?press)$/.test(normalize(result.carrier))) {
         try {
@@ -331,15 +333,16 @@ export function createTracking(env, request = fetch, getImportedShipment = () =>
       }
       return formatHostedTracking(invoice, result);
     }
-    if (!workbookPath) return null;
+    if (!workbookPath) return undefined;
     const info = await stat(workbookPath);
     const version = `${info.mtimeMs}:${info.size}`;
     if (workbookCache?.version !== version) workbookCache = { version, shipments: await readShipments(workbookPath) };
     const shipments = workbookCache.shipments.get(invoice);
-    if (shipments?.length !== 1 || !shipments[0].carrier) return null;
+    if (!shipments?.length) return null;
+    if (shipments.length !== 1 || !shipments[0].carrier) return formatTrackingTimeline(invoice);
     const shipment = shipments[0];
     const issuer = await findIssuer(invoice);
-    if (!issuer) return null;
+    if (!issuer) return formatTrackingTimeline(invoice);
     if (normalize(shipment.carrier).includes('jamef') && env.NATUS_JAMEF_USER && env.NATUS_JAMEF_PASSWORD) {
       try {
         return formatTrackingTimeline(invoice, shipment, await queryJamef(invoice, issuer));
