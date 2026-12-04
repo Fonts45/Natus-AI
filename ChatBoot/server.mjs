@@ -9,7 +9,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { sameSecret, verifyWebhook } from './scripts/verificar-webhook.mjs';
 import { createTracking, formatTrackingTimeline, trackingInvoice, trackingPrompt } from './scripts/rastrear-pedido.mjs';
 import { openExpedition } from './scripts/expedicao.mjs';
-import { createSchoolUniformFlow, schoolProfilePrompt } from './scripts/uniforme-escolar.mjs';
+import { createSchoolUniformFlow, isSchoolBuyerChoice, schoolProfilePrompt } from './scripts/uniforme-escolar.mjs';
 
 const env = process.env;
 const demo = process.argv.includes('--demo');
@@ -238,7 +238,7 @@ async function showTyping(messageId) {
   }
 }
 
-async function incoming(id, body, manual = false, profileName = null, at = now(), messageId = null, menuSelection = false, location = null) {
+async function incoming(id, body, manual = false, profileName = null, at = now(), messageId = null, selection = null, location = null) {
   let previous = get(id);
   const firstContact = !manual && !db.prepare("SELECT 1 FROM messages WHERE chat = ? AND actor = 'Cliente' LIMIT 1").get(id);
   db.prepare(`
@@ -254,7 +254,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   }
   if (previous && (previous.manual_pause || previous.status === 'humano' ||
       (previous.option === 5 && previous.status === 'pendente'))) {
-    if (!menuSelection || now() - at > 120000) return;
+    if (!selection || now() - at > 120000) return;
     resumeChatbot(id);
     previous = get(id);
   }
@@ -367,10 +367,11 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     [2, /\b(roupas?|camis(?:a|eta)s?|polos?|jalecos?|moletons?|producao|confeccao|fabricacao)\b/],
   ].find(([, pattern]) => pattern.test(normalized))?.[0];
   const option = /^[1-46]$/.test(requestedChoice) ? Number(requestedChoice) : requestedRoute ?? null;
-  const stayingInSchool = schoolStep && !wantsMenu && !menuSelection &&
+  const schoolSelection = selection === 'school';
+  const stayingInSchool = schoolStep && !wantsMenu && !selection &&
     (option === null || (option === 2 && requestedChoice !== '2' && !/\b(?:personaliz|customiz)\w*\b/.test(request)));
-  if (option === 1 || stayingInSchool) {
-    const step = option === 1 && requestedChoice === '1' ? 0 : schoolStep;
+  if (schoolSelection || option === 1 || stayingInSchool) {
+    const step = schoolSelection || requestedChoice === '1' ? 0 : schoolStep;
     const result = await schoolUniform({ step, body, request, location });
     if (!demo && now() - at > 120000) return;
     const status = result.handoff ? 'pendente' : result.step ? 'natus' : 'resolvido';
@@ -532,10 +533,13 @@ async function webhook(req, res, path) {
           const id = manual ? message.to : message.from;
           if (typeof message.id !== 'string' || !message.id || !/^\d{7,20}$/.test(id)) continue;
           if (!manual && (id === digits(officialNumber) || ['reaction', 'system', 'unsupported'].includes(message.type))) continue;
-          const listReply = message.interactive?.list_reply;
-          const body = listReply?.id || message.interactive?.button_reply?.id || message.text?.body || `[${message.type || 'Anexo'}]`;
-          const menuSelection = message.type === 'interactive' && message.interactive?.type === 'list_reply' &&
-            menuRows.some(row => row.id === listReply?.id);
+          const interactive = message.type === 'interactive' ? message.interactive : null;
+          const listReply = interactive?.type === 'list_reply' ? interactive.list_reply : null;
+          const buttonReply = interactive?.type === 'button_reply' ? interactive.button_reply : null;
+          const body = listReply?.id || buttonReply?.id || message.text?.body || `[${message.type || 'Anexo'}]`;
+          let selection = null;
+          if (menuRows.some(row => row.id === listReply?.id)) selection = 'menu';
+          else if (isSchoolBuyerChoice(buttonReply?.id)) selection = 'school';
           const location = message.type === 'location' ? message.location : null;
           const timestamp = Number(message.timestamp) * 1000;
           const receivedAt = now();
@@ -543,7 +547,7 @@ async function webhook(req, res, path) {
           const at = Number.isSafeInteger(timestamp) && timestamp > 0 && timestamp <= receivedAt + 300000 ? timestamp : receivedAt;
           // A retried webhook must not trigger another outbound reply, even after a send error.
           if (!db.prepare('INSERT OR IGNORE INTO received VALUES (?)').run(message.id).changes) continue;
-          await incoming(id, body, manual, profiles.get(id) || null, at, message.id, menuSelection, location);
+          await incoming(id, body, manual, profiles.get(id) || null, at, message.id, selection, location);
         }
       }
     }
