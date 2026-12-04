@@ -5,6 +5,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { sameSecret, verifyWebhook } from './scripts/verificar-webhook.mjs';
 import { createTracking, formatTrackingTimeline, trackingInvoice, trackingPrompt } from './scripts/rastrear-pedido.mjs';
 import { openExpedition } from './scripts/expedicao.mjs';
@@ -210,7 +211,22 @@ async function send(id, body, actor = 'Natus', buttons = false, contact = null, 
 const resumeCommand = body => /^natus$/i.test(body.trim());
 const resumeChatbot = id => db.prepare("UPDATE chats SET status = 'natus', manual_pause = 0, option = NULL, owner = NULL, reminder = 0, alert = 0, step = 0 WHERE id = ?").run(id);
 
-async function incoming(id, body, manual = false, profileName = null, at = now()) {
+async function showTyping(messageId) {
+  try {
+    const response = await fetch(`${phoneEndpoint}/messages`, {
+      method: 'POST', headers: { ...metaHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: messageId,
+        typing_indicator: { type: 'text' } }),
+      signal: AbortSignal.timeout(1500),
+    });
+    if (response.ok && (await response.json()).success === true) await wait(850);
+    else console.warn(`O WhatsApp não confirmou o indicador de digitação (HTTP ${response.status}).`);
+  } catch (error) {
+    console.warn(`Indicador de digitação indisponível (${error.name}).`);
+  }
+}
+
+async function incoming(id, body, manual = false, profileName = null, at = now(), messageId = null) {
   const previous = get(id);
   const firstContact = !manual && !db.prepare("SELECT 1 FROM messages WHERE chat = ? AND actor = 'Cliente' LIMIT 1").get(id);
   db.prepare(`
@@ -230,6 +246,10 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   const respond = async (message, welcome = true, contact = null, list = false) => {
     if (replied || (!demo && now() - at > 120000)) return;
     replied = true;
+    if (!demo && messageId && now() - at < 117500) {
+      await showTyping(messageId);
+      if (now() - at > 120000) return;
+    }
     if (contact) await send(id, contact.intro);
     return send(id, firstContact && welcome ? `Olá! ${message}` : message, 'Natus', false, contact, list);
   };
@@ -480,7 +500,7 @@ async function webhook(req, res, path) {
           const at = Number.isSafeInteger(timestamp) && timestamp > 0 && timestamp <= receivedAt + 300000 ? timestamp : receivedAt;
           // A retried webhook must not trigger another outbound reply, even after a send error.
           if (!db.prepare('INSERT OR IGNORE INTO received VALUES (?)').run(message.id).changes) continue;
-          await incoming(id, body, manual, profiles.get(id) || null, at);
+          await incoming(id, body, manual, profiles.get(id) || null, at, message.id);
         }
       }
     }
