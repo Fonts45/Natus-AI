@@ -425,7 +425,7 @@ main:has(#workspace:not([hidden])) { max-width: 1560px; padding: 1rem clamp(.75r
       <nav aria-label="Navegação principal">
         <a href="#inicio">Início</a>
         <a href="#recursos">Recursos</a>
-        <a class="home-button" href="#login">Login</a>
+        <a class="home-button" href="#login">Entrar</a>
       </nav>
     </div>
   </header>
@@ -464,8 +464,7 @@ main:has(#workspace:not([hidden])) { max-width: 1560px; padding: 1rem clamp(.75r
 <h2>Entrar no painel</h2>
 <p class="login-subtitle">Plataforma ChatBoot</p>
 <p id="login-error" role="alert" hidden></p>
-<label>Usuário<input name="name" autocomplete="username" required></label>
-<label>Senha<input name="password" type="password" autocomplete="current-password" required></label>
+<label>Senha<input name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
 <button class="primary">Entrar</button>
 </form>
   </section>
@@ -762,7 +761,7 @@ async function refresh() {
       if (location.hash) history.replaceState(null, '', location.pathname + location.search);
       window.scrollTo(0, 0);
     }
-    byId('agent').textContent = user;
+    byId('agent').textContent = 'Equipe Natu Vale';
     automationButton.hidden = !data.canConfigure;
     byId('expedition-link').hidden = !data.canConfigure;
     byId('whatsapp-channel').textContent = data.demo

@@ -91,15 +91,14 @@ for (const [column, type] of Object.entries({
   if (!chatColumns.has(column)) db.exec('ALTER TABLE chats ADD COLUMN ' + column + ' ' + type);
 }
 
-const admins = Array.isArray(adminConfig) ? adminConfig : [adminConfig];
-const users = demo ? {} : JSON.parse(env.NATUS_USERS || '{}');
-const salt = randomBytes(32);
-const passwords = new Map(Object.entries(users).map(([name, password]) => [
-  name.trim().toLowerCase(), { salt, hash: scryptSync(password, salt, 32) },
-]));
-for (const admin of admins) {
-  passwords.set(admin.email, { salt: Buffer.from(admin.salt, 'hex'), hash: Buffer.from(admin.hash, 'hex') });
+const admin = Array.isArray(adminConfig) ? adminConfig[0] : adminConfig;
+if (typeof admin?.email !== 'string' || !admin.email.trim() ||
+    typeof admin.salt !== 'string' || !/^(?:[0-9a-f]{2}){16,64}$/i.test(admin.salt) ||
+    typeof admin.hash !== 'string' || !/^[0-9a-f]{64}$/i.test(admin.hash)) {
+  throw new Error('Configure a credencial de acesso ao painel.');
 }
+const panelSalt = Buffer.from(admin.salt, 'hex');
+const panelHash = Buffer.from(admin.hash, 'hex');
 const sessions = new Map();
 const attempts = new Map();
 const page = readFileSync(new URL('./painel/index.html', import.meta.url));
@@ -757,24 +756,22 @@ createServer(async (req, res) => {
       const count = attempt?.until > now() ? attempt.count : 0;
       if (count >= 10) fail(429, 'Aguarde um minuto e tente novamente.');
       attempts.set(key, { count: count + 1, until: now() + 60000 });
-      const { name, password } = JSON.parse(await readBody(req));
-      if (typeof name !== 'string' || typeof password !== 'string' || password.length > 1024) fail(400, 'Dados inválidos.');
-      const account = name.trim().toLowerCase();
-      const expected = passwords.get(account);
-      const supplied = scryptSync(password, expected?.salt || salt, 32);
-      if (!timingSafeEqual(supplied, expected?.hash || salt) || !expected) fail(401, 'Usuário ou senha inválidos.');
+      const { password } = JSON.parse(await readBody(req)) ?? {};
+      if (typeof password !== 'string' || !password || password.length > 1024) fail(400, 'Informe a senha do painel.');
+      const supplied = scryptSync(password, panelSalt, panelHash.length);
+      if (!timingSafeEqual(supplied, panelHash)) fail(401, 'Senha incorreta.');
       attempts.delete(key);
       const id = randomBytes(32).toString('hex');
-      sessions.set(id, { name: account, expiry: now() + 8 * 60 * 60 * 1000 });
+      sessions.set(id, { name: admin.email, expiry: now() + 8 * 60 * 60 * 1000 });
       res.setHeader('Set-Cookie', `natus=${id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${demo ? '' : '; Secure'}`);
-      return reply(res, 200, { name: account });
+      return reply(res, 200, { ok: true });
     }
     if (!session || session.expiry <= now()) {
       if (method === 'GET' && path.pathname === '/expedicao') return res.writeHead(302, { Location: '/#access' }).end();
       fail(401, 'Entre para acessar o painel.');
     }
     if (['/expedicao', '/api/expedicao', '/api/expedicao/rastreio'].includes(path.pathname)) {
-      if (!admins.some(admin => admin.email === session.name)) fail(403, 'Acesso restrito aos administradores.');
+      if (session.name !== admin.email) fail(403, 'Acesso restrito aos administradores.');
       if (method === 'GET' && path.pathname === '/expedicao') {
         return res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end(expeditionPage);
       }
@@ -798,7 +795,7 @@ createServer(async (req, res) => {
       fail(405, 'Operação indisponível.');
     }
     if (path.pathname === '/api/automation' && ['GET', 'POST'].includes(method)) {
-      if (!admins.some(admin => admin.email === session.name)) fail(403, 'Acesso restrito aos administradores.');
+      if (session.name !== admin.email) fail(403, 'Acesso restrito aos administradores.');
       if (method === 'POST') {
         const { manual, enabled, knowledge, replies, minimum } = JSON.parse(await readBody(req));
         const old = readAutomation();
@@ -820,7 +817,7 @@ createServer(async (req, res) => {
     if (method === 'GET' && path.pathname === '/api/chats') {
       const chatId = path.searchParams.get('id');
       return reply(res, 200, {
-        name: session.name, demo, officialNumber, canConfigure: admins.some(admin => admin.email === session.name),
+        name: session.name, demo, officialNumber, canConfigure: session.name === admin.email,
         chats: db.prepare(`
           SELECT c.id, COALESCE(saved.name, c.profile_name, c.id) AS displayName, c.status, c.owner, c.option, c.activity, c.alert,
             latest.body AS preview, latest.at AS last_at,

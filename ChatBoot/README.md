@@ -13,7 +13,7 @@ $env:NATUS_PORT = '8790'
 node .\server.mjs --demo
 ```
 
-Entre com uma conta administrativa do painel. Os hashes ficam em `dados-locais/natus-admin.local.json`. Escolha uma conversa para simular mensagens do cliente, respostas pelo WhatsApp Business e o lembrete de 20 minutos.
+Informe a senha da equipe para abrir o painel. A credencial fica em `dados-locais/natus-admin.local.json` como hash. Escolha uma conversa para simular mensagens do cliente, respostas pelo WhatsApp Business e o lembrete de 20 minutos.
 
 ## Organização da pasta
 
@@ -52,7 +52,7 @@ Inicie o serviço sem `--demo` e configure estas variáveis no ambiente do servi
 
 | Variável | Uso |
 |---|---|
-| `NATUS_USERS` | Objeto JSON com um usuário e uma senha forte por atendente. |
+| `NATUS_ADMIN_CONFIG` | Objeto JSON privado com o identificador interno da equipe, o salt e o hash da senha do painel. |
 | `NATUS_PORT` | Porta local. O padrão é 8787. |
 | `META_API_VERSION` | Versão da Graph API usada pelo aplicativo da Meta. |
 | `META_PHONE_ID` | ID do número +55 24 99261-2870 no WhatsApp Business. |
@@ -70,7 +70,7 @@ Cadastre as cinco variáveis `META_*` da tabela no ambiente do serviço. Em `NAT
 
 ### Painel de expedição
 
-Entre no Natus com uma conta de administrador e clique em **Expedição**. O painel mostra os envios da aba `Envios`, com busca por NF, filtros por transportadora e situação e consulta à transportadora quando o emissor foi confirmado.
+Informe a senha do painel e clique em **Expedição**. O painel mostra os envios da aba `Envios`, com busca por NF, filtros por transportadora e situação e consulta à transportadora quando o emissor foi confirmado.
 
 No Render, monte o disco persistente em `/var/data` e configure `NATUS_EXPEDITION_DIR=/var/data`. O Natus grava `expedicao.sqlite` nessa pasta e só recebe importações quando o armazenamento estiver disponível. No Windows, o padrão é `dados-locais`.
 
