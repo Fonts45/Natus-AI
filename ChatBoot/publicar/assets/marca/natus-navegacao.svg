@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg">
+  <symbol id="configuracoes" viewBox="30 30 290 290">
+    <g fill="none" stroke="currentColor" stroke-width="28" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M140 83V60Q140 44 156 44H194Q211 44 211 60V83Q227 90 239 99L254 90Q269 81 278 96L295 123Q303 137 290 146L274 158Q277 175 273 192L292 205Q304 214 296 229L280 254Q272 269 256 261L239 251Q227 262 211 268V290Q211 306 195 306H156Q140 306 140 290V268Q123 261 111 251L93 262Q79 270 70 256L54 230Q45 215 58 205L77 192Q73 175 77 158L57 145Q45 136 54 120L68 96Q77 81 92 90L111 99Q124 89 140 83Z"/>
+      <circle cx="175" cy="175" r="57"/>
+    </g>
+  </symbol>
+  <symbol id="expedicao" viewBox="30 30 290 290">
+    <g fill="currentColor" stroke="none">
+      <circle cx="52.5" cy="86" r="22.5"/>
+      <circle cx="52.5" cy="175" r="22.5"/>
+      <circle cx="52.5" cy="264" r="22.5"/>
+    </g>
+    <path d="M114 86h189M114 175h189M114 264h189" fill="none" stroke="currentColor" stroke-width="33" stroke-linecap="round"/>
+  </symbol>
+  <symbol id="desconectar" viewBox="30 30 290 290">
+    <g transform="rotate(-45 175 175)" fill="none" stroke="currentColor" stroke-width="35" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M-5 175h65m230 0h65M145 105v140m60-140v140"/>
+      <path d="M145 127h-50c-19 0-35 16-35 35v26c0 19 16 35 35 35h50m60-96h50c19 0 35 16 35 35v26c0 19-16 35-35 35h-50"/>
+    </g>
+  </symbol>
+</svg>

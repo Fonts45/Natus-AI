@@ -114,6 +114,7 @@ const brandAssets = [
   ['favicon-natu-vale-circular.svg', 'image/svg+xml'],
   ['logo-natu-vale.png', 'image/png'],
   ['logo-carregamento.svg', 'image/svg+xml'],
+  ['natus-navegacao.svg', 'image/svg+xml'],
 ];
 const interfaceFiles = new Map([
   ['/interface/', ['index.html', 'text/html; charset=utf-8']],
