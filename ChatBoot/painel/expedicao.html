@@ -28,9 +28,11 @@
   .rail { position:fixed; top:var(--top-height); bottom:0; left:0; display:flex; flex-direction:column; align-items:center; gap:6px; width:var(--rail-width); padding:9px 0 14px; }
   .rail .rail-icon { flex:none; display:grid; place-items:center; width:40px; height:40px; padding:0; border:0; border-radius:50%; color:inherit; background:transparent; }
   .rail .rail-icon:is(:hover,[aria-current="page"]) { background:var(--chrome-hover); }
+  .rail .rail-icon:active { background:color-mix(in srgb, var(--chrome-ink) 26%, transparent); }
   .rail-icon svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   .masthead :focus-visible { outline-color:var(--chrome-ink); }
-  .rail-brand { width:27px; height:27px; margin-top:auto; }
+  .rail-shortcuts { display: flex; flex: none; flex-direction: column; align-items: center; gap: 6px; margin-top: auto; }
+  .rail-brand { display:block; width:27px; height:27px; margin-top:6px; }
   .page { min-height:calc(100dvh - var(--top-height)); margin-left:var(--rail-width); border-radius:13px 0 0; background:var(--canvas); }
   main { max-width:1240px; margin:auto; padding:clamp(22px, 4vw, 45px) clamp(16px, 4vw, 40px); }
   .headline { display:flex; align-items:end; justify-content:space-between; flex-wrap:wrap; gap:16px; margin-bottom:22px; }
@@ -69,12 +71,24 @@
   .feedback[data-error=true] { color:#8a281b; background:#fbeeea; }
   dialog { width:min(92vw, 510px); padding:22px; color:var(--ink); border:1px solid var(--line); border-radius:14px; }
   dialog::backdrop { background:#14271dc4; }
+  @media (prefers-reduced-motion: no-preference) {
+    .rail-icon { transition: background-color 150ms ease, transform 150ms ease; }
+    .rail-icon:active { transform: scale(.91); }
+    .page main, dialog[open] { animation: panel-appear 190ms ease-out both; }
+    dialog[open]::backdrop { animation: backdrop-appear 160ms ease-out both; }
+    @keyframes panel-appear {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes backdrop-appear { from { opacity: 0; } }
+  }
   dialog h2 { margin:0 0 8px; }
   #tracking-result { margin:8px 0 18px; white-space:pre-wrap; }
   @media (max-width:720px) {
     :root { --rail-width:0px; --top-height:52px; }
     .masthead { padding-inline:8px; }
     .rail { position:static; flex-direction:row; gap:0; width:auto; padding:0; }
+    .rail-shortcuts { flex-direction: row; gap: 0; margin-top: 0; }
     .rail-brand { display:none; }
     .page { border-radius:0; }
   }
@@ -86,10 +100,12 @@
   <a class="brand" href="/" aria-label="Natus, voltar ao atendimento"><img src="/assets/logo-carregamento.svg" alt="" width="24" height="27">Natus</a>
   <nav class="rail" aria-label="Navegação da plataforma">
     <a class="rail-icon" href="/" aria-label="Voltar ao atendimento" title="Voltar ao atendimento"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H4l1.6-3.7a7.5 7.5 0 1 1 14.4-3.8Z"/></svg></a>
-    <a class="rail-icon" href="/#personalizacao" aria-label="Configurações" title="Configurações"><svg aria-hidden="true"><use href="/assets/natus-navegacao.svg#configuracoes"/></svg></a>
-    <a class="rail-icon" href="/expedicao" aria-label="Expedição" aria-current="page" title="Expedição"><svg aria-hidden="true"><use href="/assets/natus-navegacao.svg#expedicao"/></svg></a>
     <button type="button" class="rail-icon" id="logout" aria-label="Sair" title="Desconectar"><svg aria-hidden="true"><use href="/assets/natus-navegacao.svg#desconectar"/></svg></button>
-    <img class="rail-brand" src="/assets/favicon-natu-vale-circular.svg" alt="" width="27" height="27">
+    <div class="rail-shortcuts">
+      <a class="rail-icon" href="/expedicao" aria-label="Expedição" aria-current="page" title="Expedição"><svg aria-hidden="true"><use href="/assets/natus-navegacao.svg#expedicao"/></svg></a>
+      <a class="rail-icon" href="/#personalizacao" aria-label="Configurações" title="Configurações"><svg aria-hidden="true"><use href="/assets/natus-navegacao.svg#configuracoes"/></svg></a>
+      <img class="rail-brand" src="/assets/favicon-natu-vale-circular.svg" alt="" width="27" height="27">
+    </div>
   </nav>
 </header>
 <div class="page">
