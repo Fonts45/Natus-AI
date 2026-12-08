@@ -134,104 +134,41 @@ button:hover { background: #f3f7f4; }
 .message.out, #queue button[aria-pressed=true] { background: #e7f0ea; }
 #error { max-width: 480px; margin: 0 auto 12px; padding: 12px 14px; background: #fef3f2; color: #a91f16; border-radius: 12px; }
 @media (max-width:480px) { #login { padding: 24px 20px 22px; border-radius: 20px; } }
-#welcome { background: #fff; color: #215037; }
-.home-wrap { width: min(1120px, calc(100% - 2.5rem)); margin-inline: auto; }
-.home-nav {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  padding: 0;
-  border-top: 2px solid #28382f;
-  border-bottom: 1px solid rgba(33, 80, 55, .10);
-  background: rgba(255, 255, 255, .92);
-  backdrop-filter: saturate(180%) blur(18px);
+#welcome {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: 43px 1fr;
+  background: #080b09;
+  color: #111611;
   font-family: "Segoe UI", Arial, sans-serif;
 }
-.home-nav .home-wrap {
+.natus-brand { display: inline-flex; align-items: center; gap: 9px; color: #e4ede5; font-weight: 700; font-size: 15px; }
+.natus-brand img { width: 24px; height: 27px; object-fit: contain; }
+.natus-brand span { margin: 0; }
+#access {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 24px;
-  min-height: 83px;
-  width: min(1180px, calc(100% - 40px));
+  place-items: center;
+  isolation: isolate;
+  overflow: hidden;
+  margin-left: 64px;
+  border-radius: 13px 0 0;
+  padding: 24px 16px;
 }
-.home-nav nav, .home-brand, .home-actions {
-  display: flex;
-  align-items: center;
+#login {
+  position: relative;
+  width: min(100%, 400px);
+  margin: 0;
+  border: 1px solid #dbdcd6;
+  border-radius: 18px;
+  box-shadow: 0 12px 36px #112d1d14;
 }
-.home-brand { width: min(168px, 100%); height: 80px; justify-content: center; border-radius: 10px; }
-.home-brand img { display: block; width: 64px; height: 60px; max-width: 100%; object-fit: contain; }
-.home-nav nav { justify-content: center; gap: 20px; color: #31453a; font-size: 15px; }
-.home-nav nav a { padding-block: 10px; font-weight: 400; }
-.home-actions { flex-wrap: wrap; gap: clamp(.55rem, 2vw, 1.5rem); }
-.home-nav a, .home-actions a { color: inherit; text-decoration: none; }
-.home-actions a { font-weight: 800; }
-.home-nav nav a:hover, .home-actions a:hover { text-decoration: underline; text-underline-offset: .3em; }
-#welcome .home-button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: .6rem 1rem;
-  border-radius: 999px;
-  background: #215037;
-  color: #fff;
-  text-decoration: none;
-}
-#welcome .home-button:hover { background: #183d2a; }
-#welcome .home-nav .home-button {
-  justify-self: end;
-  justify-content: center;
-  width: min(238px, 100%);
-  min-height: 48px;
-  padding: 0 8px;
-  box-shadow: 0 14px 30px rgba(33, 80, 55, .22);
-  font-size: 15px;
-  font-weight: 700;
-}
-#welcome :is(#inicio, #recursos, #login) { scroll-margin-top: 94px; }
-@media (max-width: 600px) {
-  .home-nav .home-wrap { width: calc(100% - 28px); min-height: 71px; gap: 8px; }
-  .home-brand { width: 56px; height: 68px; }
-  .home-brand img { width: 48px; height: 52px; }
-  .home-nav nav { gap: 12px; font-size: 14px; }
-  #welcome .home-nav .home-button { min-height: 40px; font-size: 14px; }
-  #welcome :is(#inicio, #recursos, #login) { scroll-margin-top: 82px; }
-}
-.home-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(2rem, 6vw, 5rem);
-  padding-block: clamp(3rem, 9vw, 7rem);
-}
-.home-hero h1 {
-  max-width: 13ch;
-  font-size: clamp(2.6rem, 6vw, 5rem);
-  line-height: 1.03;
-  letter-spacing: -.055em;
-  font-weight: 900;
-}
-.home-hero p { max-width: 48ch; margin-block: 1.25rem 1.65rem; font-size: clamp(1rem, 2vw, 1.25rem); }
-.home-preview { margin: 0; padding: clamp(1.25rem, 3vw, 2.25rem); border-radius: 32px; background: #215037; color: #fff; }
-.home-preview figcaption { display: flex; gap: .6rem; align-items: center; margin-bottom: 1rem; font-weight: 800; }
-.home-preview figcaption::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: #00d756; }
-.home-preview ol { display: grid; gap: .7rem; margin: 0; padding: 0; list-style: none; }
-.home-preview li { padding: .85rem 1rem; border-radius: 15px; background: #fff; color: #215037; }
-.home-preview li:nth-child(2) { background: #F0ECE5; }
-.home-preview li strong { display: block; }
-.home-preview li span { font-size: .9rem; }
-.home-section { padding-block: clamp(2.75rem, 7vw, 5rem); }
-.home-section h2 { margin-bottom: 1.25rem; color: #215037; font-size: clamp(1.65rem, 3vw, 2.3rem); font-weight: 900; }
-.home-resources { background: #F0ECE5; }
-.home-topics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
-.home-topic { background: #fff; border-radius: 20px; padding: 1.3rem; }
-.home-topic h3 { margin: 0 0 .45rem; font-size: 1.15rem; }
-.home-topic p { font-size: .95rem; }
-#access { padding-inline: 1.25rem; }
+#login .login-logo { width: 54px; height: 58px; object-fit: contain; }
+#login h1 { margin: 0 0 .55rem; font-size: 1.45rem; text-align: center; }
+#login input { background: #f6f5f3; border-color: #d4d1ca; }
+#login .primary { border-radius: 999px; letter-spacing: 0; }
 #login-error { padding: .7rem; border-radius: 12px; background: #fef3f2; color: #a91f16; }
-@media (max-width: 720px) {
-  .home-hero, .home-topics { grid-template-columns: 1fr; }
-}
+@media (max-width: 720px) { #access { margin-left: 0; border-radius: 0; } }
 #loading-screen {
   position: fixed;
   inset: 0;
@@ -288,156 +225,177 @@ button:hover { background: #f3f7f4; }
   #loading-screen img { animation: none; }
 }
 
-/* Área de atendimento da Natu Vale */
-#topbar {
-  gap: .8rem 1.5rem;
-  padding: .65rem clamp(.85rem, 3vw, 2.4rem);
-  background: #215037;
-  color: #fff;
+/* Área de atendimento */
+:root {
+  --panel-chrome: #080b09;
+  --panel-line: #d8d4cb;
+  --canvas: #f7f6f4;
+  --leaf-tone: #e9e8e3;
+  --rail-width: 64px;
+  --top-height: 43px;
 }
-#topbar .brand strong, .inbox-controls h2, #contact, #empty-chat h2, #automation h2 {
-  font-size: clamp(1.5rem, 2vw, 1.8rem);
-  line-height: 1.1;
+:root[data-panel-tone="verde"] { --canvas: #81a38c; --leaf-tone: #98b09a; }
+body:has(#workspace:not([hidden])) { background: var(--panel-chrome); color: #151917; }
+#topbar, .access-topbar {
+  min-height: var(--top-height);
+  height: var(--top-height);
+  padding: 0 13px;
+  background: var(--panel-chrome);
+  color: white;
+  border: 0;
+  font-family: "Segoe UI", Arial, sans-serif;
 }
-#topbar .brand img { width: 41px; }
-#topbar .brand strong, #topbar .brand small { display: block; }
-#topbar .brand small { color: #F0ECE5; }
-#topbar :is(#open-automation, #logout, #expedition-link) {
-  min-height: 42px;
+#account {
+  position: fixed;
+  z-index: 5;
+  top: var(--top-height);
+  bottom: 0;
+  left: 0;
+  width: var(--rail-width);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 9px 0 14px;
+}
+#account .rail-icon, .header-icon {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
   background: transparent;
-  border: 1px solid #ffffff66;
-  color: #fff;
+  color: inherit;
+  text-decoration: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  cursor: pointer;
 }
-#topbar :is(#open-automation, #logout, #expedition-link):hover,
-#topbar #open-automation[aria-expanded="true"] { background: #ffffff20; }
-#expedition-link { display: inline-flex; align-items: center; border-radius: 8px; text-decoration: none; padding: .4rem .75rem; }
-#expedition-link[hidden] { display: none; }
-#topbar :focus-visible { outline-color: #F0ECE5; }
-#agent { font-size: .875rem; }
-main:has(#workspace:not([hidden])) { max-width: 1560px; padding: 1rem clamp(.75rem, 2.5vw, 2rem); }
+#account .rail-icon { color: white; }
+#account .rail-icon:is(:hover,[aria-expanded="true"]) { background: #ffffff24; }
+#account .rail-icon svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+#account .rail-brand { width: 27px; height: 27px; margin-top: auto; }
+.header-icon svg, .compose-icon svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.header-icon:hover, .header-icon[aria-pressed="true"] { background: #eeece8; }
+#topbar :focus-visible { outline-color: #d1e4d5; }
+main:has(#workspace:not([hidden])) { max-width: none; margin: 0; padding: 0 0 0 var(--rail-width); }
+main:has(#workspace:not([hidden])) > #error { position: fixed; z-index: 9; bottom: 14px; right: 14px; max-width: min(420px, 90vw); background: #fff6f5; padding: .65rem 1rem; border-radius: 8px; }
 #workspace {
-  grid-template-columns: minmax(260px, 320px) minmax(0, 1fr);
-  gap: .85rem;
-  min-height: 35rem;
-  height: calc(100dvh - 6.75rem);
+  grid-template-columns: clamp(270px, 19.65vw, 385px) minmax(0, 1fr);
+  gap: 0;
+  min-height: 0;
+  height: calc(100dvh - var(--top-height));
+  border-radius: 13px 0 0;
+  overflow: hidden;
+  font: 14px/1.45 "Segoe UI", Arial, sans-serif;
 }
 #workspace > :is(aside, article) {
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--line);
-  border-radius: 21px;
-  box-shadow: 0 8px 24px #0034190d;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #fdfdfd;
 }
-.inbox-controls { gap: .65rem; }
-.inbox-controls h2 { color: #215037; }
-#whatsapp-channel { font-size: .81rem; overflow-wrap: anywhere; }
+#workspace > aside { border-right: 1px solid var(--panel-line); }
+.inbox-controls { padding: 16px 19px 8px 20px; gap: 10px; border: 0; }
+.inbox-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.inbox-heading h2 { color: #101311; font-size: 21px; font-weight: 500; }
+#find-conversation { background: #090c0a; color: #fff; }
+#find-conversation:hover { background: #254734; }
+#find-conversation svg { width: 19px; height: 19px; }
+.channel-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .search-field { position: relative; }
-.search-field::before {
-  content: "";
-  position: absolute;
-  inset: .95rem auto auto 1rem;
-  width: .82rem;
-  height: .82rem;
-  border: 1.5px solid #215037;
-  border-radius: 50%;
-  pointer-events: none;
-}
-.search-field::after {
-  content: "";
-  position: absolute;
-  inset: 1.68rem auto auto 1.69rem;
-  width: .4rem;
-  border-top: 1.5px solid #215037;
-  transform: rotate(45deg);
-  pointer-events: none;
-}
-#search { padding: .65rem .85rem .65rem 2.5rem; background: #F0ECE5; border-color: transparent; }
-#filter > summary { padding: .55rem .8rem; border-radius: 12px; }
-.inbox-filters { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .45rem; }
-.inbox-filters button { font-size: .875rem; }
-#unread-filter { min-height: 43px; }
-#unread-filter[aria-pressed="true"] { background: #215037; color: #fff; }
-#queue { flex: 1; max-height: none; overflow: auto; overscroll-behavior: contain; padding: .45rem; }
-#queue button {
-  display: grid;
-  grid-template-columns: 2.55rem minmax(0, 1fr) auto;
-  align-items: center;
-  gap: .65rem;
-  padding: .7rem .55rem;
-  border: 1px solid transparent;
-  border-radius: 13px;
-  min-width: 0;
-}
-#queue button[aria-pressed="true"] { background: #e6efe9; border-color: #21503726; box-shadow: none; }
-.avatar {
-  display: grid;
-  place-items: center;
-  width: 2.55rem;
-  height: 2.55rem;
-  border-radius: 12px;
-  background: #F0ECE5;
-  color: #215037;
-  font-size: .875rem;
-  font-weight: 900;
-}
-.queue-copy, .queue-meta { display: grid; gap: .1rem; min-width: 0; }
+.search-field > svg { position: absolute; left: 17px; top: 11px; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; pointer-events: none; }
+#search { width: 100%; min-height: 38px; padding: 7px 12px 7px 46px; color: #181c19; background: #f3f2f1; border: 0; border-radius: 999px; font-size: 14px; }
+.inbox-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.inbox-filters > button, #filter > summary { min-height: 32px; padding: 4px 11px; border: 1px solid #cec8be; border-radius: 999px; font: inherit; color: #151917; background: #fdfdfd; }
+.inbox-filters > button[aria-pressed="true"], #filter[open] > summary { background: #efedeb; font-weight: 700; }
+#filter > summary { display: grid; place-items: center; min-width: 35px; padding: 0; }
+#filter > summary::after { content: none; }
+#filter > summary svg { width: 13px; fill: currentColor; }
+#queue { flex: 1; max-height: none; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 2px 6px 0 13px; border-radius: 0; scrollbar-color: #cec8bd transparent; scrollbar-width: thin; }
+#queue button { grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 76px; padding: 9px 17px 9px 11px; border: 0; border-radius: 9px; color: inherit; background: transparent; box-shadow: none; }
+#queue button:is(:hover,[aria-pressed="true"]) { background: #efede9; }
+.avatar { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: #969895; color: white; }
+.avatar svg { width: 64%; height: 64%; fill: currentColor; }
+.queue-copy, .queue-meta { display: grid; gap: 3px; min-width: 0; }
 .queue-copy :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.queue-meta { justify-items: end; font-variant-numeric: tabular-nums; }
-.queue-meta time { color: #4e6458; font-size: .8125rem; }
+.queue-copy strong { font-size: 14px; font-weight: 400; }
+.queue-copy small { color: #575d58; }
+.queue-meta { justify-items: end; }
+.queue-meta time { color: #646964; font-size: 11px; }
 #queue .unread { justify-self: end; min-width: 1.4rem; padding: 0 .35rem; text-align: center; }
-.queue-empty { padding: .85rem; color: #4e6458; }
-.chat-heading { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
-#contact { color: #215037; overflow-wrap: anywhere; }
-#status { font-size: .875rem; overflow-wrap: anywhere; }
-#actions { grid-column: 1 / -1; }
-#actions:has(> :not([hidden])) { margin-top: .1rem; }
-#actions:not(:has(> :not([hidden]))) { display: none; }
-#actions button { min-height: 40px; padding: .5rem .75rem; }
+.queue-empty { padding: 18px 10px; color: #626862; }
+.chat-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 60px; padding: 6px 15px; border: 0; }
+.chat-heading .avatar { width: 40px; height: 40px; }
+#contact { color: #111612; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+#status { font-size: 11px; overflow-wrap: anywhere; }
+.chat-tools { display: flex; align-items: center; gap: 8px; }
+#chat-menu { position: relative; }
+#chat-menu summary::after { content: none; }
+#actions { position: absolute; top: calc(100% + 2px); right: 0; z-index: 3; min-width: 205px; display: grid; gap: 4px; padding: 6px; border: 1px solid var(--panel-line); border-radius: 12px; background: #fff; box-shadow: 0 10px 24px #0002; }
+#actions button { width: 100%; text-align: left; }
 #back-to-inbox { display: none; }
-.chat-stage { flex: 1; display: flex; flex-direction: column; min-height: 0; background: #F0ECE5; }
-#empty-chat {
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  align-content: center;
-  flex: 1;
-  padding: 1.25rem;
-  text-align: center;
-  background: radial-gradient(circle at center, #21503716 1px, transparent 1.4px) center / 16px 16px;
-}
-#empty-chat img { width: 64px; height: auto; margin-bottom: .9rem; }
-#empty-chat p { margin-top: .35rem; color: #4e6458; }
-#messages {
-  flex: 1;
-  min-height: 6rem;
-  height: auto;
-  padding: clamp(.85rem, 2.5vw, 1.75rem);
-  background: transparent;
-  overscroll-behavior: contain;
-}
-.message { max-width: min(85%, 42rem); border: 0; border-radius: 5px 17px 17px 17px; }
-.message.out { background: #e1ece5; border-radius: 17px 5px 17px 17px; }
-.message small, .chat-date { font-size: .8125rem; }
+.panel-canvas { position: relative; isolation: isolate; background: var(--canvas); }
+.canvas-pattern { display: none; position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
+:root[data-panel-leaves="true"] .canvas-pattern { display: block; }
+#panel-leaves-symbol { fill: var(--leaf-tone); }
+#panel-leaves-symbol .vein { fill: none; stroke: var(--canvas); stroke-width: .9px; }
+.chat-stage { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+#empty-chat { display: grid; place-items: center; flex: 1; padding: 1.25rem; text-align: center; color: #1a2e22; }
+#empty-chat p { padding: 7px 14px; border-radius: 999px; background: #ffffffba; }
+#messages { flex: 1; min-height: 0; height: auto; padding: clamp(.8rem, 2vw, 1.5rem); background: transparent; overscroll-behavior: contain; scrollbar-color: #0002 transparent; scrollbar-width: thin; }
+.message { max-width: min(85%, 42rem); border: 0; border-radius: 5px 12px 12px 12px; }
+.message.out { background: #e0eee4; border-radius: 12px 5px 12px 12px; }
+.message small, .chat-date { font-size: .81rem; }
 .chat-date { align-self: center; padding: .2rem .65rem; border-radius: 999px; background: #fff; color: #215037; }
-#composer { border-top: 1px solid var(--line); background: #fff; align-items: stretch; }
-#composer textarea { flex-basis: 12rem; min-width: 0; max-height: 9rem; }
-#quick-replies { padding-block: .5rem; }
+#message-search { padding: 4px 16px 8px; background: #fdfdfd; }
+#message-search input { width: 100%; background: #f3f2f1; border-radius: 20px; }
+#composer { display: flex; align-items: center; gap: 8px; margin: 0 20px 10px; padding: 6px 8px; border: 0; border-radius: 28px; background: #fff; }
+#composer textarea { flex: 1 1 6rem; min-width: 0; resize: vertical; max-height: 8rem; border: 0; background: transparent; padding: 8px 4px; }
+#composer button[type="submit"] { display: grid; place-items: center; width: 39px; height: 39px; border-radius: 50%; padding: 0; background: #215037; color: white; }
+#composer button[type="submit"]:hover { background: #163e29; }
+#message-search-empty { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90%; padding: .35rem .65rem; background: #fff; border-radius: 999px; }
+#quick-replies { padding-block: .4rem; }
 #quick-replies button { padding: .35rem .65rem; border-radius: 999px; font-size: .875rem; }
 #demo { padding-block: .5rem; background: #faf8f5; }
-#demo textarea { flex-basis: 12rem; min-width: 0; max-height: 7rem; }
+#demo textarea { flex-basis: 12rem; min-width: 0; max-height: 5rem; }
 #demo button { font-size: .875rem; }
-#automation { max-width: 60rem; margin-inline: auto; }
+#automation { width: min(560px, calc(100% - 26px)); max-height: calc(100dvh - 34px); border: 1px solid #d6d7d1; border-radius: 17px; color: #151917; background: #fff; padding: 0; box-shadow: 0 22px 65px #080b0942; }
+#automation::backdrop { background: #07110b65; }
+#automation > .section { position: sticky; top: 0; z-index: 1; padding: 17px; background: #fff; }
+#automation .settings-title { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+#automation h2 { font-size: 21px; }
+#automation .settings-tabs { flex-wrap: wrap; padding: 0; }
+#automation .settings-tabs button { border-radius: 999px; font-size: 13px; }
+#automation :is(#personalization, form) { padding: 17px; }
+#personalization fieldset { gap: 10px; }
+#personalization legend { margin-bottom: 9px; font-weight: 700; }
+.tone-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.tone-swatch { --swatch: #f7f6f4; position: relative; padding: 6px; border: 1px solid var(--panel-line); border-radius: 10px; cursor: pointer; }
+.tone-swatch--green { --swatch: #81a38c; }
+.tone-swatch input { accent-color: #215037; }
+.tone-swatch:has(input:checked) { border-color: #215037; box-shadow: 0 0 0 1px #215037; }
+.tone-swatch .swatch-color { display: block; height: 62px; border-radius: 6px; background: var(--swatch); }
+#personalization .switch { margin-top: 12px; }
+#personalization input[type="checkbox"] { accent-color: #215037; }
+.settings-note { display: block; margin-top: .6rem; }
 @media (max-width: 720px) {
-  #topbar { flex-wrap: wrap; }
-  #agent { max-width: 100%; }
-  #workspace { grid-template-columns: minmax(0, 1fr); height: auto; min-height: calc(100dvh - 9rem); }
+  :root { --rail-width: 0px; --top-height: 52px; }
+  #topbar, .access-topbar { padding-inline: 8px; }
+  #account { position: static; flex-direction: row; width: auto; padding: 0; gap: 0; }
+  #account .rail-brand { display: none; }
+  #workspace { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - var(--top-height)); border-radius: 0; }
   #workspace[data-view="inbox"] > article, #workspace[data-view="chat"] > aside { display: none; }
-  #queue { max-height: 65dvh; }
-  #workspace[data-view="chat"] #back-to-inbox { display: inline-flex; }
-  .chat-heading { grid-template-columns: auto auto minmax(0, 1fr); }
-  #messages { flex: none; height: clamp(11rem, 38dvh, 35rem); }
+  #workspace > aside { border: 0; }
+  #workspace[data-view="chat"] #back-to-inbox { display: grid; }
+  .chat-heading { grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 6px; padding-inline: 5px; }
+  .chat-tools { gap: 0; }
+  #composer { margin-inline: 9px; }
   #demo button { flex: 1 1 auto; }
 }
 </style>
@@ -445,102 +403,110 @@ main:has(#workspace:not([hidden])) { max-width: 1560px; padding: 1rem clamp(.75r
 <div id="loading-screen" role="status" aria-label="Carregando Natus">
   <img src="/assets/logo-carregamento.svg" alt="">
 </div>
+<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute"><defs>
+  <g id="panel-leaves-symbol">
+    <path d="M24 61C24 47 35 35 36 23c1-7-4-14-2-22-9 8-18 15-19 27-2 15 7 21 9 33M24 61C14 53 2 46 2 32c7 7 17 8 22 18 2 4 2 8 0 11M24 61c6-13 19-15 25-25 1 13-7 24-25 25"/>
+    <path class="vein" d="M24 61c3-14 3-27 7-41M23 60C16 53 10 48 7 42M25 60c11-2 16-11 20-16"/>
+  </g>
+  <pattern id="panel-leaves-repeat" patternUnits="userSpaceOnUse" width="374" height="289" opacity=".82">
+    <use href="#panel-leaves-symbol" transform="translate(1 46) rotate(-52) scale(.67)"/>
+    <use href="#panel-leaves-symbol" transform="translate(53 14) rotate(-17) scale(.49)"/>
+    <use href="#panel-leaves-symbol" transform="translate(108 13) rotate(37) scale(.8)"/>
+    <use href="#panel-leaves-symbol" transform="translate(172 42) rotate(69) scale(.57)"/>
+    <use href="#panel-leaves-symbol" transform="translate(221 12) rotate(-62) scale(.56)"/>
+    <use href="#panel-leaves-symbol" transform="translate(277 12) rotate(-14) scale(.93)"/>
+    <use href="#panel-leaves-symbol" transform="translate(354 35) rotate(44) scale(.51)"/>
+    <use href="#panel-leaves-symbol" transform="translate(25 94) rotate(32) scale(.76)"/>
+    <use href="#panel-leaves-symbol" transform="translate(75 83) rotate(68) scale(.69)"/>
+    <use href="#panel-leaves-symbol" transform="translate(151 93) rotate(-33) scale(.54)"/>
+    <use href="#panel-leaves-symbol" transform="translate(193 78) rotate(-11) scale(1.04)"/>
+    <use href="#panel-leaves-symbol" transform="translate(269 94) rotate(70) scale(.67)"/>
+    <use href="#panel-leaves-symbol" transform="translate(315 88) rotate(-46) scale(.83)"/>
+    <use href="#panel-leaves-symbol" transform="translate(14 154) rotate(-21) scale(.84)"/>
+    <use href="#panel-leaves-symbol" transform="translate(92 155) rotate(44) scale(.56)"/>
+    <use href="#panel-leaves-symbol" transform="translate(136 148) rotate(10) scale(.94)"/>
+    <use href="#panel-leaves-symbol" transform="translate(194 164) rotate(61) scale(.51)"/>
+    <use href="#panel-leaves-symbol" transform="translate(237 151) rotate(-35) scale(.59)"/>
+    <use href="#panel-leaves-symbol" transform="translate(301 173) rotate(34) scale(.86)"/>
+    <use href="#panel-leaves-symbol" transform="translate(352 145) rotate(-38) scale(.6)"/>
+    <use href="#panel-leaves-symbol" transform="translate(30 243) rotate(62) scale(.56)"/>
+    <use href="#panel-leaves-symbol" transform="translate(93 216) rotate(-19) scale(.79)"/>
+    <use href="#panel-leaves-symbol" transform="translate(161 247) rotate(51) scale(.51)"/>
+    <use href="#panel-leaves-symbol" transform="translate(209 227) rotate(15) scale(.85)"/>
+    <use href="#panel-leaves-symbol" transform="translate(261 239) rotate(-62) scale(.56)"/>
+    <use href="#panel-leaves-symbol" transform="translate(331 227) rotate(-24) scale(.92)"/>
+  </pattern>
+</defs></svg>
+<template id="contact-avatar-template"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="7.5" r="4.5"/><path d="M3 21v-1.2a9 9 0 0 1 18 0V21a1.3 1.3 0 0 1-1.3 1.3H4.3A1.3 1.3 0 0 1 3 21Z"/></svg></template>
 <header id="topbar" hidden>
-  <div class="brand"><img src="/assets/logo-carregamento.svg" alt="Natu Vale" width="104" height="112"><div><strong>Natus</strong><small>Painel de atendimento</small></div></div>
-  <div id="account">
-    <a id="expedition-link" href="/expedicao" hidden>Expedição</a>
-    <button type="button" id="open-automation" aria-controls="automation" aria-expanded="false" hidden>Configurar respostas</button>
-    <span id="agent"></span>
-    <button type="button" id="logout">Sair</button>
-  </div>
+  <div class="natus-brand"><img src="/assets/logo-carregamento.svg" alt="" width="24" height="27"><span>Natus</span></div>
+  <nav id="account" aria-label="Menu da plataforma">
+    <button class="rail-icon" type="button" id="open-automation" aria-controls="automation" aria-haspopup="dialog" aria-expanded="false" aria-label="Configurações" title="Configurações" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 3-.6 2.7-2 .9L4 5.8l-2 3.4 1.9 1.9v2.1L2 15l2 3.4 2.5-.8 2 .9L9 21h4l.6-2.5 2-.9 2.5.8 2-3.4-1.9-1.9V11l1.9-1.8-2-3.4-2.5.8-2-.9L13 3z"/><circle cx="11" cy="12" r="3"/></svg></button>
+    <a class="rail-icon" id="expedition-link" href="/expedicao" aria-label="Expedição" title="Expedição" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h13M8 12h13M8 19h13"/><path d="M3 5h.2M3 12h.2M3 19h.2" stroke-width="3"/></svg></a>
+    <button class="rail-icon" type="button" id="logout" aria-label="Sair" title="Sair"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 5-5m6-6 5-5m-8 2 6 6m-4-8 6 6m-8-3-3 3a3 3 0 0 0 0 4l1 1a3 3 0 0 0 4 0l3-3M7 18l-1 3"/></svg></button>
+    <img class="rail-brand" src="/assets/favicon-natu-vale-circular.svg?v=3" alt="" width="27" height="27">
+  </nav>
 </header>
 <main>
 <p id="error" role="alert" hidden></p>
 <div id="welcome">
-  <header class="home-nav">
-    <div class="home-wrap">
-      <a class="home-brand" href="#inicio" aria-label="Natu Vale, início"><img src="/assets/logo-natu-vale.png" alt="" width="480" height="515"></a>
-      <nav aria-label="Navegação principal">
-        <a href="#inicio">Início</a>
-        <a href="#recursos">Recursos</a>
-      </nav>
-      <a class="home-button" href="#login">Entrar</a>
-    </div>
-  </header>
-  <section class="home-hero home-wrap" id="inicio">
-    <div>
-      <h1>Atendimento da Natu Vale em um só lugar</h1>
-      <p>O Natus guia o primeiro contato. A equipe acompanha a fila, assume conversas e responde pelo painel.</p>
-      <div class="home-actions">
-        <a class="home-button" href="#login">Acessar o painel</a>
-        <a href="/interface/">Ver demonstração da interface</a>
-        <a href="#recursos">Ver recursos</a>
-      </div>
-    </div>
-    <figure class="home-preview">
-      <figcaption>Fluxo de atendimento pelo WhatsApp</figcaption>
-      <ol>
-        <li><strong>Primeiro contato</strong><span>O cliente escolhe uma opção no menu do Natus.</span></li>
-        <li><strong>Fila de atendimento</strong><span>A solicitação fica disponível com seu histórico.</span></li>
-        <li><strong>Atendimento humano</strong><span>A equipe assume e responde pelo painel.</span></li>
-      </ol>
-    </figure>
-  </section>
-  <section class="home-section home-resources" id="recursos">
-    <div class="home-wrap">
-      <h2>Recursos do ChatBoot</h2>
-      <div class="home-topics">
-        <div class="home-topic"><h3>Menu automático</h3><p>Oriente clientes sobre uniformes, produtos personalizados e acompanhamento de pedidos.</p></div>
-        <div class="home-topic"><h3>Fila compartilhada</h3><p>Encontre conversas por status ou busca e veja suas mensagens não lidas.</p></div>
-        <div class="home-topic"><h3>Respostas rápidas</h3><p>Use mensagens prontas para saudar clientes, solicitar dados ou agradecer.</p></div>
-      </div>
-    </div>
-  </section>
-  <section class="home-section" id="access" aria-label="Acesso da equipe">
-<form id="login">
-<img class="login-logo" src="/assets/logo-natu-vale.png" alt="Natu Vale" width="480" height="515">
-<h2>Entrar no painel</h2>
-<p class="login-subtitle">Plataforma ChatBoot</p>
-<p id="login-error" role="alert" hidden></p>
-<label>Senha<input name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
-<button class="primary">Entrar</button>
-</form>
+  <header class="access-topbar"><div class="natus-brand"><img src="/assets/logo-carregamento.svg" alt="" width="24" height="27"><span>Natus</span></div></header>
+  <section class="panel-canvas" id="access" aria-label="Acesso da equipe">
+    <svg class="canvas-pattern" aria-hidden="true" focusable="false"><rect width="100%" height="100%" fill="url(#panel-leaves-repeat)"/></svg>
+    <form id="login">
+      <img class="login-logo" src="/assets/logo-natu-vale.png" alt="Natu Vale" width="480" height="515">
+      <h1>Entrar no painel</h1>
+      <p id="login-error" role="alert" hidden></p>
+      <label>Senha<input name="password" type="password" autocomplete="current-password" maxlength="1024" required></label>
+      <button class="primary">Entrar</button>
+    </form>
   </section>
 </div>
 <div id="workspace" data-view="inbox" hidden>
 <aside aria-label="Fila de atendimento">
 <div class="section inbox-controls">
-  <h2>Conversas</h2>
-  <small id="whatsapp-channel"></small>
-  <div class="search-field"><input id="search" type="search" aria-label="Buscar conversas" placeholder="Buscar conversas"></div>
+  <div class="inbox-heading"><h2>Conversas</h2><button type="button" class="header-icon" id="find-conversation" aria-label="Localizar uma conversa" title="Localizar uma conversa"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 4v16M4 12h16"/></svg></button></div>
+  <small class="channel-label" id="whatsapp-channel"></small>
+  <div class="search-field"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg><input id="search" type="search" aria-label="Pesquisar conversas" placeholder="Pesquisar conversas"></div>
   <div class="inbox-filters">
-  <div class="status-filter">
-    <span id="filter-label">Status</span>
-    <details id="filter">
-      <summary aria-labelledby="filter-label filter-current"><span id="filter-current">Todos</span></summary>
-      <div class="status-options" role="group" aria-labelledby="filter-label">
-        <button type="button" data-status="" aria-pressed="true">Todos</button>
-        <button type="button" data-status="pendente" aria-pressed="false">Pendentes</button>
-        <button type="button" data-status="humano" aria-pressed="false">Em atendimento humano</button>
-        <button type="button" data-status="natus" aria-pressed="false">Com o Natus</button>
-        <button type="button" data-status="resolvido" aria-pressed="false">Resolvidas</button>
-      </div>
-    </details>
-  </div>
-  <button type="button" id="unread-filter" aria-pressed="false">Não lidas</button>
+    <button type="button" id="all-filter" aria-pressed="true">Tudo</button>
+    <button type="button" id="unread-filter" aria-pressed="false">Não lidas</button>
+    <button type="button" id="favorites-filter" aria-pressed="false">Favoritas</button>
+    <div class="status-filter">
+      <details id="filter">
+        <summary aria-label="Filtrar por status: Todos"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6h10l-5 5z"/></svg></summary>
+        <div class="status-options" role="group" aria-label="Status">
+          <button type="button" data-status="" aria-pressed="true">Todos</button>
+          <button type="button" data-status="pendente" aria-pressed="false">Pendentes</button>
+          <button type="button" data-status="humano" aria-pressed="false">Em atendimento humano</button>
+          <button type="button" data-status="natus" aria-pressed="false">Com o Natus</button>
+          <button type="button" data-status="resolvido" aria-pressed="false">Resolvidas</button>
+        </div>
+      </details>
+    </div>
   </div>
 </div>
 <div id="queue"></div>
 </aside>
 <article aria-label="Conversa">
 <div class="section chat-heading" id="chat-heading" hidden>
-<button type="button" id="back-to-inbox">Conversas</button>
-<span class="avatar" id="chat-avatar" aria-hidden="true"></span>
-<div><h2 id="contact" tabindex="-1"></h2><p id="status"></p></div><div class="actions" id="actions">
-<button data-action="claim" class="primary">Assumir conversa</button>
-<button data-action="release">Devolver ao Natus</button>
-<button data-action="resolve">Encerrar conversa</button>
-</div></div>
+  <button class="header-icon" type="button" id="back-to-inbox" aria-label="Voltar às conversas" title="Voltar às conversas"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m14 5-7 7 7 7"/></svg></button>
+  <span class="avatar" id="chat-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="7.5" r="4.5"/><path d="M3 21v-1.2a9 9 0 0 1 18 0V21a1.3 1.3 0 0 1-1.3 1.3H4.3A1.3 1.3 0 0 1 3 21Z"/></svg></span>
+  <div><h2 id="contact" tabindex="-1"></h2><p id="status"></p></div>
+  <div class="chat-tools">
+    <button type="button" id="toggle-message-search" class="header-icon" aria-expanded="false" aria-controls="message-search" aria-label="Pesquisar mensagens" title="Pesquisar mensagens"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
+    <details id="chat-menu">
+      <summary class="header-icon" aria-label="Ações da conversa" title="Ações da conversa"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg></summary>
+      <div class="actions" id="actions">
+        <button type="button" id="favorite-chat">Favoritar conversa</button>
+        <button type="button" data-action="claim" class="primary">Assumir conversa</button>
+        <button type="button" data-action="release">Devolver ao Natus</button>
+        <button type="button" data-action="resolve">Encerrar conversa</button>
+      </div>
+    </details>
+  </div>
+</div>
+<div id="message-search" hidden><input id="message-query" type="search" aria-label="Pesquisar nesta conversa" placeholder="Pesquisar nesta conversa"></div>
 <section id="tracking-handoff" aria-labelledby="tracking-handoff-title" hidden>
   <h3 id="tracking-handoff-title">Rastreio encaminhado à equipe</h3>
   <dl>
@@ -550,20 +516,22 @@ main:has(#workspace:not([hidden])) { max-width: 1560px; padding: 1rem clamp(.75r
     <div><dt>Desde o encaminhamento</dt><dd id="handoff-wait"></dd></div>
   </dl>
 </section>
-<div class="chat-stage">
-  <div id="empty-chat">
-    <img src="/assets/logo-natu-vale.png" alt="" width="480" height="515">
-    <h2>Selecione uma conversa</h2>
-    <p>O histórico e as ações de atendimento aparecem aqui.</p>
-  </div>
+<div class="chat-stage panel-canvas">
+  <svg class="canvas-pattern" aria-hidden="true" focusable="false"><rect width="100%" height="100%" fill="url(#panel-leaves-repeat)"/></svg>
+  <div id="empty-chat"><p>Selecione uma conversa</p></div>
   <div id="messages" role="log" aria-label="Histórico de mensagens" tabindex="0" hidden></div>
+  <p id="message-search-empty" role="status" hidden>Nenhuma mensagem encontrada.</p>
+  <div id="quick-replies" class="actions" aria-label="Respostas rápidas" hidden>
+    <button type="button" data-reply="Olá! Sou da equipe da Natu Vale. Como posso ajudar?">Saudação</button>
+    <button type="button" data-reply="Por favor, envie o número da Nota Fiscal (NF).">Solicitar NF</button>
+    <button type="button" data-reply="Obrigado pelo contato! Se precisar de mais alguma coisa, estamos à disposição.">Agradecer</button>
+  </div>
+  <form id="composer" hidden>
+    <button type="button" class="header-icon" id="toggle-quick-replies" aria-expanded="false" aria-controls="quick-replies" aria-label="Respostas rápidas" title="Respostas rápidas"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5H5v14h14v-7M9 15l1-4L19 2l3 3-9 9z"/></svg></button>
+    <textarea aria-label="Mensagem ao cliente" placeholder="Digite uma mensagem" rows="1" required maxlength="4096"></textarea>
+    <button type="submit" class="primary header-icon compose-icon" aria-label="Enviar mensagem" title="Enviar mensagem"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m4 4 16 8-16 8 3-8-3-8Zm3 8h13"/></svg></button>
+  </form>
 </div>
-<div id="quick-replies" class="actions" aria-label="Respostas rápidas" hidden>
-  <button type="button" data-reply="Olá! Sou da equipe da Natu Vale. Como posso ajudar?">Saudação</button>
-  <button type="button" data-reply="Por favor, envie o número da Nota Fiscal (NF).">Solicitar NF</button>
-  <button type="button" data-reply="Obrigado pelo contato! Se precisar de mais alguma coisa, estamos à disposição.">Agradecer</button>
-</div>
-<form id="composer" hidden><textarea aria-label="Mensagem ao cliente" placeholder="Escreva uma mensagem" rows="2" required maxlength="4096"></textarea><button class="primary">Enviar</button></form>
 <section id="demo" aria-label="Respostas de teste" hidden><form id="simulation" class="demo-actions">
 <textarea id="simText" aria-label="Mensagem de teste" placeholder="Digite uma mensagem de teste" rows="2" maxlength="4096"></textarea>
 <button name="action" value="demo">Simular cliente</button>
@@ -571,16 +539,30 @@ main:has(#workspace:not([hidden])) { max-width: 1560px; padding: 1rem clamp(.75r
 <button name="action" value="demo-reminder">Simular 20 minutos</button>
 </form></section>
 </article></div>
-<article id="automation" aria-label="Configuração das respostas" hidden>
+<dialog id="automation" aria-labelledby="settings-title">
   <div class="section">
-    <h2>Configurar respostas</h2>
-    <div class="actions" aria-label="Modo de programação">
-      <button type="button" data-config="manual" aria-controls="config-manual" aria-pressed="true">Mensagens automáticas</button>
-      <button type="button" data-config="ai" aria-controls="config-ai" aria-pressed="false">Perguntas abertas</button>
-      <button type="button" id="close-automation">Fechar</button>
+    <div class="settings-title"><h2 id="settings-title">Configurações</h2><button type="button" id="close-automation" aria-label="Fechar configurações">Fechar</button></div>
+    <div class="actions settings-tabs" role="group" aria-label="Seções de configurações">
+      <button type="button" data-settings="personalization" aria-controls="personalization" aria-pressed="true">Personalização</button>
+      <button type="button" data-settings="replies" aria-controls="automation-form" aria-pressed="false">Configurar respostas</button>
     </div>
   </div>
-  <form id="automation-form" novalidate>
+  <section id="personalization" aria-label="Personalização">
+    <fieldset>
+      <legend>Fundo da conversa</legend>
+      <div class="tone-options">
+        <label class="tone-swatch"><span class="swatch-color" aria-hidden="true"></span><span><input type="radio" name="panel-tone" value="offwhite" checked> Off-white</span></label>
+        <label class="tone-swatch tone-swatch--green"><span class="swatch-color" aria-hidden="true"></span><span><input type="radio" name="panel-tone" value="verde"> Verde</span></label>
+      </div>
+    </fieldset>
+    <label class="switch"><input type="checkbox" id="panel-leaves"> Mostrar folhas no fundo</label>
+    <small class="settings-note">As preferências ficam salvas neste navegador.</small>
+  </section>
+  <form id="automation-form" novalidate hidden>
+    <div class="actions settings-tabs" role="group" aria-label="Tipos de resposta">
+      <button type="button" data-config="manual" aria-controls="config-manual" aria-pressed="true">Mensagens automáticas</button>
+      <button type="button" data-config="ai" aria-controls="config-ai" aria-pressed="false">Perguntas abertas</button>
+    </div>
     <fieldset id="config-manual">
       <p>Use *asteriscos* para negrito no WhatsApp. As mudanças valem a partir da próxima mensagem recebida.</p>
       <label>Uniforme escolar · identificação do cliente<textarea name="schoolProfile" maxlength="900" rows="2"></textarea></label>
@@ -611,7 +593,7 @@ main:has(#workspace:not([hidden])) { max-width: 1560px; padding: 1rem clamp(.75r
     <div class="actions"><button type="submit" class="primary">Salvar configurações</button></div>
     <p id="automation-feedback" role="status"></p>
   </form>
-</article></main>
+</dialog></main>
 <script src="/interface/js/contact-time.js"></script>
 <script type="module">
 const { formatLastInteraction } = globalThis.NatusDemo;
@@ -623,6 +605,12 @@ const messages = byId('messages');
 const login = byId('login');
 const welcome = byId('welcome');
 const composer = byId('composer');
+const quickReplies = byId('quick-replies');
+const quickRepliesButton = byId('toggle-quick-replies');
+const chatMenu = byId('chat-menu');
+const messageSearch = byId('message-search');
+const messageQuery = byId('message-query');
+const messageSearchButton = byId('toggle-message-search');
 const automationPanel = byId('automation');
 const automationForm = byId('automation-form');
 const automationFeedback = byId('automation-feedback');
@@ -631,14 +619,17 @@ const replyFields = [...byId('config-manual').querySelectorAll('textarea[name]')
 const search = byId('search');
 const workspace = byId('workspace');
 const inbox = byId('queue');
+const allFilter = byId('all-filter');
 const unreadFilter = byId('unread-filter');
+const favoritesFilter = byId('favorites-filter');
+const favoriteChat = byId('favorite-chat');
 const automationButton = byId('open-automation');
 const compactView = window.matchMedia('(max-width: 720px)');
 const dateLabel = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'medium' });
 const timeLabel = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
 let chatList = [];
 let queueSnapshot;
-let unreadOnly = false;
+let inboxMode = 'all';
 let renderedConversation;
 const statusFilter = byId('filter');
 const statusOptions = [...statusFilter.querySelectorAll('[data-status]')];
@@ -649,6 +640,42 @@ let rendered = '';
 let loading = false;
 let busy = false;
 let demo = false;
+const avatarTemplate = byId('contact-avatar-template');
+const themeRadios = [...document.querySelectorAll('input[name="panel-tone"]')];
+const leavesToggle = byId('panel-leaves');
+const appearanceKey = 'natus.panel.appearance';
+const favoritesKey = 'natus.panel.favorites';
+const readPreference = (key, fallback) => {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+  catch { return fallback; }
+};
+function savePreference(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); }
+  catch { /* A preferência continua aplicada nesta sessão. */ }
+}
+const previousFavorites = readPreference(favoritesKey, []);
+const favorites = new Set(Array.isArray(previousFavorites) ? previousFavorites.filter(id => typeof id === 'string') : []);
+const previousAppearance = readPreference(appearanceKey, {});
+const appearance = { tone: previousAppearance.tone === 'verde' ? 'verde' : 'offwhite', leaves: previousAppearance.leaves !== false };
+function applyAppearance() {
+  document.documentElement.dataset.panelTone = appearance.tone;
+  document.documentElement.dataset.panelLeaves = String(appearance.leaves);
+  for (const radio of themeRadios) radio.checked = radio.value === appearance.tone;
+  leavesToggle.checked = appearance.leaves;
+}
+applyAppearance();
+for (const radio of themeRadios) {
+  radio.onchange = () => {
+    appearance.tone = radio.value;
+    applyAppearance();
+    savePreference(appearanceKey, appearance);
+  };
+}
+leavesToggle.onchange = () => {
+  appearance.leaves = leavesToggle.checked;
+  applyAppearance();
+  savePreference(appearanceKey, appearance);
+};
 
 function setLoading(active) {
   const screen = byId('loading-screen');
@@ -688,14 +715,30 @@ function signedOut() {
   messages.replaceChildren();
   composer.reset();
   byId('simulation').reset();
-  automationPanel.hidden = true;
+  if (automationPanel.open) automationPanel.close();
   automationButton.setAttribute('aria-expanded', 'false');
   byId('topbar').hidden = true;
+  resetChatTools();
 }
 
-function initials(id) {
-  if (/^\d+$/.test(id)) return id.slice(-2);
-  return id.trim().split(/\s+/).slice(0, 2).map(part => part.charAt(0)).join('').toLocaleUpperCase('pt-BR');
+function filterMessages() {
+  const query = messageQuery.value.trim().toLocaleLowerCase('pt-BR');
+  let matches = 0;
+  for (const item of messages.children) {
+    item.hidden = Boolean(query) && (!item.classList.contains('message') || !item.textContent.toLocaleLowerCase('pt-BR').includes(query));
+    if (!item.hidden && item.classList.contains('message')) matches++;
+  }
+  byId('message-search-empty').hidden = !query || matches > 0;
+}
+
+function resetChatTools() {
+  chatMenu.open = false;
+  messageSearch.hidden = true;
+  messageQuery.value = '';
+  messageSearchButton.setAttribute('aria-expanded', 'false');
+  quickReplies.hidden = true;
+  quickRepliesButton.setAttribute('aria-expanded', 'false');
+  filterMessages();
 }
 
 function displayContact(chat) {
@@ -707,11 +750,12 @@ function renderQueue() {
   const phoneQuery = /^[\d\s()+.-]+$/.test(query) ? query.replace(/\D/g, '') : '';
   const visibleChats = chatList.filter(chat =>
     (!statusSelection || chat.status === statusSelection) &&
-    (!unreadOnly || chat.unread) &&
+    (inboxMode !== 'unread' || chat.unread) &&
+    (inboxMode !== 'favorites' || favorites.has(chat.id)) &&
     (!query || chat.id.toLocaleLowerCase('pt-BR').includes(query) ||
       displayContact(chat).toLocaleLowerCase('pt-BR').includes(query) ||
       (phoneQuery && chat.id.replace(/\D/g, '').includes(phoneQuery))));
-  const snapshot = JSON.stringify([selected, visibleChats]);
+  const snapshot = JSON.stringify([selected, inboxMode, visibleChats, [...favorites]]);
   if (snapshot === queueSnapshot) return;
   queueSnapshot = snapshot;
   const focusedChat = inbox.contains(document.activeElement) ? document.activeElement.dataset.chatId : null;
@@ -728,7 +772,7 @@ function renderQueue() {
     button.dataset.chatId = chat.id;
     button.setAttribute('aria-pressed', chat.id === selected);
     avatar.className = 'avatar';
-    avatar.textContent = initials(displayContact(chat));
+    avatar.append(avatarTemplate.content.cloneNode(true));
     avatar.setAttribute('aria-hidden', 'true');
     copy.className = 'queue-copy';
     title.textContent = displayContact(chat);
@@ -754,6 +798,7 @@ function renderQueue() {
       selected = chat.id;
       composer.reset();
       byId('simulation').reset();
+      resetChatTools();
       if (demo || !await act('claim')) await refresh();
     };
     inbox.append(button);
@@ -762,7 +807,8 @@ function renderQueue() {
   if (!visibleChats.length) {
     const empty = document.createElement('p');
     empty.className = 'queue-empty';
-    empty.textContent = unreadOnly ? 'Nenhuma conversa não lida neste filtro.' : 'Nenhuma conversa encontrada.';
+    empty.textContent = inboxMode === 'unread' ? 'Nenhuma conversa não lida.' :
+      inboxMode === 'favorites' ? 'Nenhuma conversa favorita neste filtro.' : 'Nenhuma conversa encontrada.';
     inbox.append(empty);
   }
   inbox.scrollTop = scrollPosition;
@@ -799,7 +845,6 @@ async function refresh() {
       if (location.hash) history.replaceState(null, '', location.pathname + location.search);
       window.scrollTo(0, 0);
     }
-    byId('agent').textContent = 'Equipe Natu Vale';
     automationButton.hidden = !data.canConfigure;
     byId('expedition-link').hidden = !data.canConfigure;
     byId('whatsapp-channel').textContent = data.demo
@@ -815,7 +860,7 @@ async function refresh() {
     byId('empty-chat').hidden = Boolean(chat);
     messages.hidden = !chat;
     byId('contact').textContent = chat ? displayContact(chat) : '';
-    byId('chat-avatar').textContent = chat ? initials(displayContact(chat)) : '';
+    favoriteChat.textContent = favorites.has(selected) ? 'Remover dos favoritos' : 'Favoritar conversa';
     byId('status').textContent = chat ? [
       displayContact(chat) !== chat.id && /^\d+$/.test(chat.id) && '+' + chat.id,
       labels[chat.status], chat.owner, chat.alert && 'Precisa de atenção',
@@ -826,7 +871,10 @@ async function refresh() {
     buttons[1].hidden = !(own || app);
     buttons[2].hidden = !chat || chat.status === 'resolvido' || (chat.status === 'humano' && !own && !app);
     composer.hidden = !own;
-    byId('quick-replies').hidden = !own;
+    if (!own) {
+      quickReplies.hidden = true;
+      quickRepliesButton.setAttribute('aria-expanded', 'false');
+    }
     byId('demo').hidden = !data.demo || !chat;
     const snapshot = JSON.stringify([selected, data.messages]);
     if (snapshot !== rendered) {
@@ -861,6 +909,7 @@ async function refresh() {
         empty.textContent = 'Ainda não há mensagens.';
         messages.append(empty);
       }
+      filterMessages();
       messages.scrollTop = changedConversation || nearBottom ? messages.scrollHeight : previousScroll;
       if (chat && changedConversation && compactView.matches) {
         byId('contact').focus({ preventScroll: true });
@@ -915,15 +964,55 @@ login.onsubmit = async event => {
     setLoading(false);
   }
 };
-byId('logout').onclick = () => act('logout');
-unreadFilter.onclick = () => {
-  unreadOnly = !unreadOnly;
-  unreadFilter.setAttribute('aria-pressed', String(unreadOnly));
+byId('logout').onclick = async () => {
+  if (await act('logout')) {
+    history.replaceState(null, '', location.pathname + location.search);
+    login.elements.password.focus();
+  }
+};
+function setInboxMode(mode) {
+  inboxMode = mode;
+  allFilter.setAttribute('aria-pressed', String(mode === 'all'));
+  unreadFilter.setAttribute('aria-pressed', String(mode === 'unread'));
+  favoritesFilter.setAttribute('aria-pressed', String(mode === 'favorites'));
   renderQueue();
+}
+allFilter.onclick = () => setInboxMode('all');
+unreadFilter.onclick = () => setInboxMode(inboxMode === 'unread' ? 'all' : 'unread');
+favoritesFilter.onclick = () => setInboxMode(inboxMode === 'favorites' ? 'all' : 'favorites');
+byId('find-conversation').onclick = () => search.focus();
+favoriteChat.onclick = () => {
+  if (!selected) return;
+  if (!favorites.delete(selected)) favorites.add(selected);
+  savePreference(favoritesKey, [...favorites]);
+  favoriteChat.textContent = favorites.has(selected) ? 'Remover dos favoritos' : 'Favoritar conversa';
+  chatMenu.open = false;
+  chatMenu.querySelector('summary').focus();
+  renderQueue();
+};
+messageSearchButton.onclick = () => {
+  messageSearch.hidden = !messageSearch.hidden;
+  messageSearchButton.setAttribute('aria-expanded', String(!messageSearch.hidden));
+  if (messageSearch.hidden) {
+    messageQuery.value = '';
+    filterMessages();
+  } else messageQuery.focus();
+};
+messageQuery.oninput = filterMessages;
+messageQuery.onkeydown = event => {
+  if (event.key === 'Escape') {
+    messageSearchButton.click();
+    messageSearchButton.focus();
+  }
+};
+quickRepliesButton.onclick = () => {
+  quickReplies.hidden = !quickReplies.hidden;
+  quickRepliesButton.setAttribute('aria-expanded', String(!quickReplies.hidden));
 };
 byId('back-to-inbox').onclick = () => {
   const previous = selected;
   selected = null;
+  resetChatTools();
   workspace.dataset.view = 'inbox';
   renderQueue();
   const previousButton = [...inbox.querySelectorAll('button')].find(button => button.dataset.chatId === previous);
@@ -937,7 +1026,7 @@ function closeStatusFilter(restoreFocus = false) {
 for (const option of statusOptions) {
   option.onclick = () => {
     statusSelection = option.dataset.status;
-    byId('filter-current').textContent = option.textContent;
+    statusFilter.querySelector('summary').setAttribute('aria-label', 'Filtrar por status: ' + option.textContent);
     for (const item of statusOptions) item.setAttribute('aria-pressed', String(item === option));
     closeStatusFilter(true);
     renderQueue();
@@ -945,6 +1034,7 @@ for (const option of statusOptions) {
 }
 document.addEventListener('click', event => {
   if (statusFilter.open && !statusFilter.contains(event.target)) closeStatusFilter();
+  if (chatMenu.open && !chatMenu.contains(event.target)) chatMenu.open = false;
 });
 statusFilter.addEventListener('keydown', event => {
   if (event.key === 'Escape' && statusFilter.open) {
@@ -952,7 +1042,11 @@ statusFilter.addEventListener('keydown', event => {
     closeStatusFilter(true);
   }
 });
-for (const button of buttons) button.onclick = () => act(button.dataset.action);
+for (const button of buttons) button.onclick = () => {
+  chatMenu.open = false;
+  chatMenu.querySelector('summary').focus();
+  act(button.dataset.action);
+};
 composer.onsubmit = async event => {
   event.preventDefault();
   const input = composer.querySelector('textarea');
@@ -979,16 +1073,22 @@ for (const button of configButtons) {
     }
   };
 }
-automationButton.onclick = async event => {
-  if (!automationPanel.hidden) {
-    byId('close-automation').click();
-    return;
-  }
-  const button = event.currentTarget;
-  button.disabled = true;
-  showError();
+const settingsButtons = [...automationPanel.querySelectorAll('[data-settings]')];
+let responsesLoaded = false;
+let settingsSession = 0;
+
+async function selectSettings(tab) {
+  for (const button of settingsButtons) button.setAttribute('aria-pressed', String(button.dataset.settings === tab));
+  byId('personalization').hidden = tab !== 'personalization';
+  automationForm.hidden = tab !== 'replies';
+  if (tab !== 'replies' || responsesLoaded) return;
+  const session = settingsSession;
+  const save = automationForm.querySelector('button[type="submit"]');
+  save.disabled = true;
+  automationFeedback.textContent = 'Carregando respostas…';
   try {
     const config = await api('/api/automation');
+    if (settingsSession !== session) return;
     for (const field of replyFields) field.value = config.replies[field.name];
     automationForm.elements.minimum.value = config.minimum;
     automationForm.elements.enabled.checked = config.enabled;
@@ -998,24 +1098,33 @@ automationButton.onclick = async event => {
       : 'As respostas usam as informações confirmadas do site. O modelo ainda precisa ser configurado no servidor.';
     automationForm.elements.enabled.disabled = !config.aiConfigured;
     automationFeedback.textContent = '';
-    automationPanel.hidden = false;
-    automationButton.setAttribute('aria-expanded', 'true');
-    automationPanel.scrollIntoView();
-    configButtons[0].click();
-    configButtons[0].focus({ preventScroll: true });
+    responsesLoaded = true;
   } catch (error) {
-    showError(error);
+    if (settingsSession === session) automationFeedback.textContent = error.message;
   } finally {
-    button.disabled = false;
+    if (settingsSession === session) save.disabled = !responsesLoaded;
   }
+}
+
+for (const button of settingsButtons) button.onclick = () => selectSettings(button.dataset.settings);
+automationButton.onclick = () => {
+  settingsSession++;
+  responsesLoaded = false;
+  configButtons[0].click();
+  selectSettings('personalization');
+  automationPanel.showModal();
+  automationButton.setAttribute('aria-expanded', 'true');
+  settingsButtons[0].focus();
 };
-byId('close-automation').onclick = () => {
-  automationPanel.hidden = true;
+byId('close-automation').onclick = () => automationPanel.close();
+automationPanel.addEventListener('close', () => {
+  settingsSession++;
   automationButton.setAttribute('aria-expanded', 'false');
-  automationButton.focus();
-};
+  if (user) automationButton.focus();
+});
 automationForm.onsubmit = async event => {
   event.preventDefault();
+  if (!responsesLoaded) return;
   for (const field of replyFields) {
     if (!field.value.trim()) {
       configButtons[0].click();
@@ -1058,4 +1167,3 @@ setInterval(() => {
 }, 60000);
 </script>
 </html>
-
