@@ -34,7 +34,7 @@ aside,article{background:white;border:1px solid var(--line);border-radius:16px;o
 .section{display:grid;gap:.75rem;border-bottom:1px solid var(--line)}
 #queue button{width:100%;border:0;border-radius:0;border-bottom:1px solid var(--line);display:grid;text-align:left;gap:.25rem}
 #queue button[aria-pressed=true]{background:#e1efe5;box-shadow:inset 4px 0 #358454}
-small,#status{color:#4e6458}
+small{color:#4e6458}
 #messages{display:flex;flex-direction:column;gap:.65rem;background:#f4f7f4;height:clamp(250px,43vh,550px);overflow:auto}
 .message{background:white;border:1px solid var(--line);padding:.65rem .9rem;border-radius:12px;max-width:90%;align-self:flex-start}
 .message.out{background:#dbeddf;align-self:flex-end}
@@ -137,13 +137,14 @@ button:hover { background: #f3f7f4; }
 #welcome {
   min-height: 100dvh;
   display: grid;
-  grid-template-rows: 43px 1fr;
-  background: #080b09;
+  grid-template-rows: var(--top-height) 1fr;
+  background: var(--panel-chrome);
   color: #111611;
   font-family: "Segoe UI", Arial, sans-serif;
 }
-.natus-brand { display: inline-flex; align-items: center; gap: 9px; color: #e4ede5; font-weight: 700; font-size: 15px; }
+.natus-brand { display: inline-flex; align-items: center; gap: 9px; color: var(--chrome-ink); font-weight: 700; font-size: 15px; }
 .natus-brand img { width: 24px; height: 27px; object-fit: contain; }
+:root[data-panel-rail="offwhite"] .natus-brand img { content: url('/assets/logo-natu-vale.png'); }
 .natus-brand span { margin: 0; }
 #access {
   position: relative;
@@ -227,13 +228,16 @@ button:hover { background: #f3f7f4; }
 
 /* Área de atendimento */
 :root {
-  --panel-chrome: #080b09;
+  --panel-chrome: #215037;
+  --chrome-ink: #fff;
+  --chrome-hover: #ffffff24;
   --panel-line: #d8d4cb;
   --canvas: #f7f6f4;
   --leaf-tone: #e9e8e3;
   --rail-width: 64px;
   --top-height: 43px;
 }
+:root[data-panel-rail="offwhite"] { --panel-chrome: #F0ECE5; --chrome-ink: #215037; --chrome-hover: #21503718; }
 :root[data-panel-tone="verde"] { --canvas: #81a38c; --leaf-tone: #98b09a; }
 body:has(#workspace:not([hidden])) { background: var(--panel-chrome); color: #151917; }
 #topbar, .access-topbar {
@@ -241,7 +245,7 @@ body:has(#workspace:not([hidden])) { background: var(--panel-chrome); color: #15
   height: var(--top-height);
   padding: 0 13px;
   background: var(--panel-chrome);
-  color: white;
+  color: var(--chrome-ink);
   border: 0;
   font-family: "Segoe UI", Arial, sans-serif;
 }
@@ -253,6 +257,7 @@ body:has(#workspace:not([hidden])) { background: var(--panel-chrome); color: #15
   left: 0;
   width: var(--rail-width);
   display: flex;
+  flex-wrap: nowrap;
   flex-direction: column;
   justify-content: flex-start;
   gap: 6px;
@@ -271,13 +276,13 @@ body:has(#workspace:not([hidden])) { background: var(--panel-chrome); color: #15
   padding: 0;
   cursor: pointer;
 }
-#account .rail-icon { color: white; }
-#account .rail-icon:is(:hover,[aria-expanded="true"]) { background: #ffffff24; }
+#account .rail-icon { flex: none; color: var(--chrome-ink); }
+#account .rail-icon:is(:hover,[aria-expanded="true"]) { background: var(--chrome-hover); }
 #account .rail-icon svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 #account .rail-brand { width: 27px; height: 27px; margin-top: auto; }
 .header-icon svg, .compose-icon svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; }
-.header-icon:hover, .header-icon[aria-pressed="true"] { background: #eeece8; }
-#topbar :focus-visible { outline-color: #d1e4d5; }
+.header-icon:hover, .header-icon[aria-expanded="true"], #chat-menu[open] > summary { background: #eeece8; }
+#topbar :focus-visible { outline-color: var(--chrome-ink); }
 main:has(#workspace:not([hidden])) { max-width: none; margin: 0; padding: 0 0 0 var(--rail-width); }
 main:has(#workspace:not([hidden])) > #error { position: fixed; z-index: 9; bottom: 14px; right: 14px; max-width: min(420px, 90vw); background: #fff6f5; padding: .65rem 1rem; border-radius: 8px; }
 #workspace {
@@ -309,12 +314,12 @@ main:has(#workspace:not([hidden])) > #error { position: fixed; z-index: 9; botto
 #find-conversation svg { width: 19px; height: 19px; }
 .channel-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .search-field { position: relative; }
-.search-field > svg { position: absolute; left: 17px; top: 11px; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; pointer-events: none; }
+.search-field > svg { position: absolute; left: 17px; top: 50%; transform: translateY(-50%); width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; pointer-events: none; }
 #search { width: 100%; min-height: 38px; padding: 7px 12px 7px 46px; color: #181c19; background: #f3f2f1; border: 0; border-radius: 999px; font-size: 14px; }
 .inbox-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .inbox-filters > button, #filter > summary { min-height: 32px; padding: 4px 11px; border: 1px solid #cec8be; border-radius: 999px; font: inherit; color: #151917; background: #fdfdfd; }
 .inbox-filters > button[aria-pressed="true"], #filter[open] > summary { background: #efedeb; font-weight: 700; }
-#filter > summary { display: grid; place-items: center; min-width: 35px; padding: 0; }
+#filter > summary { display: grid; place-items: center; min-width: 35px; margin: 0; padding: 0; }
 #filter > summary::after { content: none; }
 #filter > summary svg { width: 13px; fill: currentColor; }
 #queue { flex: 1; max-height: none; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 2px 6px 0 13px; border-radius: 0; scrollbar-color: #cec8bd transparent; scrollbar-width: thin; }
@@ -332,13 +337,18 @@ main:has(#workspace:not([hidden])) > #error { position: fixed; z-index: 9; botto
 .queue-empty { padding: 18px 10px; color: #626862; }
 .chat-heading { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; min-height: 60px; padding: 6px 15px; border: 0; }
 .chat-heading .avatar { width: 40px; height: 40px; }
-#contact { color: #111612; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
-#status { font-size: 11px; overflow-wrap: anywhere; }
+.contact-identity { display: grid; align-content: center; gap: 2px; min-height: 40px; min-width: 0; }
+#contact { color: #111612; font-size: 14px; font-weight: 600; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#contact.phone-only { font-size: 17px; font-weight: 500; }
+#contact-phone { color: #4e6458; font-size: 12px; line-height: 1.25; }
 .chat-tools { display: flex; align-items: center; gap: 8px; }
 #chat-menu { position: relative; }
+#chat-menu summary { margin: 0; }
 #chat-menu summary::after { content: none; }
+#chat-menu summary svg { fill: currentColor; stroke: none; }
 #actions { position: absolute; top: calc(100% + 2px); right: 0; z-index: 3; min-width: 205px; display: grid; gap: 4px; padding: 6px; border: 1px solid var(--panel-line); border-radius: 12px; background: #fff; box-shadow: 0 10px 24px #0002; }
 #actions button { width: 100%; text-align: left; }
+#chat-state { padding: 6px 8px; color: #4e6458; font-size: 12px; }
 #back-to-inbox { display: none; }
 .panel-canvas { position: relative; isolation: isolate; background: var(--canvas); }
 .canvas-pattern { display: none; position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; pointer-events: none; }
@@ -374,13 +384,17 @@ main:has(#workspace:not([hidden])) > #error { position: fixed; z-index: 9; botto
 #automation .settings-tabs button { border-radius: 999px; font-size: 13px; }
 #automation :is(#personalization, form) { padding: 17px; }
 #personalization fieldset { gap: 10px; }
+#personalization fieldset + fieldset { margin-top: 16px; }
 #personalization legend { margin-bottom: 9px; font-weight: 700; }
 .tone-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .tone-swatch { --swatch: #f7f6f4; position: relative; padding: 6px; border: 1px solid var(--panel-line); border-radius: 10px; cursor: pointer; }
 .tone-swatch--green { --swatch: #81a38c; }
+.tone-swatch--rail-offwhite { --swatch: #F0ECE5; }
+.tone-swatch--rail-green { --swatch: #215037; }
 .tone-swatch input { accent-color: #215037; }
 .tone-swatch:has(input:checked) { border-color: #215037; box-shadow: 0 0 0 1px #215037; }
 .tone-swatch .swatch-color { display: block; height: 62px; border-radius: 6px; background: var(--swatch); }
+#rail-colors .swatch-color { height: 28px; }
 #personalization .switch { margin-top: 12px; }
 #personalization input[type="checkbox"] { accent-color: #215037; }
 .settings-note { display: block; margin-top: .6rem; }
@@ -492,12 +506,13 @@ main:has(#workspace:not([hidden])) > #error { position: fixed; z-index: 9; botto
 <div class="section chat-heading" id="chat-heading" hidden>
   <button class="header-icon" type="button" id="back-to-inbox" aria-label="Voltar às conversas" title="Voltar às conversas"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m14 5-7 7 7 7"/></svg></button>
   <span class="avatar" id="chat-avatar" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="7.5" r="4.5"/><path d="M3 21v-1.2a9 9 0 0 1 18 0V21a1.3 1.3 0 0 1-1.3 1.3H4.3A1.3 1.3 0 0 1 3 21Z"/></svg></span>
-  <div><h2 id="contact" tabindex="-1"></h2><p id="status"></p></div>
+  <div class="contact-identity"><h2 id="contact" tabindex="-1"></h2><p id="contact-phone" hidden></p></div>
   <div class="chat-tools">
-    <button type="button" id="toggle-message-search" class="header-icon" aria-expanded="false" aria-controls="message-search" aria-label="Pesquisar mensagens" title="Pesquisar mensagens"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></svg></button>
+    <button type="button" id="toggle-message-search" class="header-icon" aria-expanded="false" aria-controls="message-search" aria-label="Pesquisar mensagens" title="Pesquisar mensagens"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></svg></button>
     <details id="chat-menu">
       <summary class="header-icon" aria-label="Ações da conversa" title="Ações da conversa"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg></summary>
       <div class="actions" id="actions">
+        <p id="chat-state"></p>
         <button type="button" id="favorite-chat">Favoritar conversa</button>
         <button type="button" data-action="claim" class="primary">Assumir conversa</button>
         <button type="button" data-action="release">Devolver ao Natus</button>
@@ -553,6 +568,13 @@ main:has(#workspace:not([hidden])) > #error { position: fixed; z-index: 9; botto
       <div class="tone-options">
         <label class="tone-swatch"><span class="swatch-color" aria-hidden="true"></span><span><input type="radio" name="panel-tone" value="offwhite" checked> Off-white</span></label>
         <label class="tone-swatch tone-swatch--green"><span class="swatch-color" aria-hidden="true"></span><span><input type="radio" name="panel-tone" value="verde"> Verde</span></label>
+      </div>
+    </fieldset>
+    <fieldset id="rail-colors">
+      <legend>Cor da barra lateral</legend>
+      <div class="tone-options">
+        <label class="tone-swatch tone-swatch--rail-offwhite"><span class="swatch-color" aria-hidden="true"></span><span><input type="radio" name="panel-rail" value="offwhite"> Off-white (#F0ECE5)</span></label>
+        <label class="tone-swatch tone-swatch--rail-green"><span class="swatch-color" aria-hidden="true"></span><span><input type="radio" name="panel-rail" value="verde" checked> Verde (#215037)</span></label>
       </div>
     </fieldset>
     <label class="switch"><input type="checkbox" id="panel-leaves"> Mostrar folhas no fundo</label>
@@ -642,6 +664,7 @@ let busy = false;
 let demo = false;
 const avatarTemplate = byId('contact-avatar-template');
 const themeRadios = [...document.querySelectorAll('input[name="panel-tone"]')];
+const railRadios = [...document.querySelectorAll('input[name="panel-rail"]')];
 const leavesToggle = byId('panel-leaves');
 const appearanceKey = 'natus.panel.appearance';
 const favoritesKey = 'natus.panel.favorites';
@@ -656,17 +679,30 @@ function savePreference(key, value) {
 const previousFavorites = readPreference(favoritesKey, []);
 const favorites = new Set(Array.isArray(previousFavorites) ? previousFavorites.filter(id => typeof id === 'string') : []);
 const previousAppearance = readPreference(appearanceKey, {});
-const appearance = { tone: previousAppearance.tone === 'verde' ? 'verde' : 'offwhite', leaves: previousAppearance.leaves !== false };
+const appearance = {
+  tone: previousAppearance.tone === 'verde' ? 'verde' : 'offwhite',
+  leaves: previousAppearance.leaves !== false,
+  rail: previousAppearance.rail === 'offwhite' ? 'offwhite' : 'verde',
+};
 function applyAppearance() {
   document.documentElement.dataset.panelTone = appearance.tone;
   document.documentElement.dataset.panelLeaves = String(appearance.leaves);
+  document.documentElement.dataset.panelRail = appearance.rail;
   for (const radio of themeRadios) radio.checked = radio.value === appearance.tone;
+  for (const radio of railRadios) radio.checked = radio.value === appearance.rail;
   leavesToggle.checked = appearance.leaves;
 }
 applyAppearance();
 for (const radio of themeRadios) {
   radio.onchange = () => {
     appearance.tone = radio.value;
+    applyAppearance();
+    savePreference(appearanceKey, appearance);
+  };
+}
+for (const radio of railRadios) {
+  radio.onchange = () => {
+    appearance.rail = radio.value;
     applyAppearance();
     savePreference(appearanceKey, appearance);
   };
@@ -841,12 +877,13 @@ async function refresh() {
     welcome.hidden = true;
     workspace.hidden = false;
     byId('topbar').hidden = false;
+    automationButton.hidden = !data.canConfigure;
+    byId('expedition-link').hidden = !data.canConfigure;
     if (entering) {
+      if (data.canConfigure && location.hash === '#personalizacao') automationButton.click();
       if (location.hash) history.replaceState(null, '', location.pathname + location.search);
       window.scrollTo(0, 0);
     }
-    automationButton.hidden = !data.canConfigure;
-    byId('expedition-link').hidden = !data.canConfigure;
     byId('whatsapp-channel').textContent = data.demo
       ? `Demonstração · Número oficial ${data.officialNumber}`
       : `WhatsApp ${data.officialNumber}`;
@@ -859,11 +896,16 @@ async function refresh() {
     renderTrackingHandoff(chat ? data.trackingHandoff : null);
     byId('empty-chat').hidden = Boolean(chat);
     messages.hidden = !chat;
-    byId('contact').textContent = chat ? displayContact(chat) : '';
+    const contactName = chat?.savedName?.trim();
+    const contactPhone = chat && /^\d+$/.test(chat.id) ? '+' + chat.id : '';
+    const contactLabel = contactName || contactPhone || (chat ? displayContact(chat) : '');
+    byId('contact').textContent = contactLabel;
+    byId('contact').classList.toggle('phone-only', !contactName && Boolean(contactPhone));
+    byId('contact-phone').textContent = contactPhone;
+    byId('contact-phone').hidden = !contactName || !contactPhone;
     favoriteChat.textContent = favorites.has(selected) ? 'Remover dos favoritos' : 'Favoritar conversa';
-    byId('status').textContent = chat ? [
-      displayContact(chat) !== chat.id && /^\d+$/.test(chat.id) && '+' + chat.id,
-      labels[chat.status], chat.owner, chat.alert && 'Precisa de atenção',
+    byId('chat-state').textContent = chat ? [
+      labels[chat.status], chat.alert && 'Precisa de atenção',
     ].filter(Boolean).join(' · ') : '';
     const own = chat?.status === 'humano' && chat.owner === user;
     const app = chat?.owner === 'WhatsApp Business';
@@ -876,7 +918,7 @@ async function refresh() {
       quickRepliesButton.setAttribute('aria-expanded', 'false');
     }
     byId('demo').hidden = !data.demo || !chat;
-    const snapshot = JSON.stringify([selected, data.messages]);
+    const snapshot = JSON.stringify([selected, contactLabel, data.messages]);
     if (snapshot !== rendered) {
       const changedConversation = renderedConversation !== selected;
       const previousScroll = messages.scrollTop;
@@ -895,9 +937,17 @@ async function refresh() {
           previousDate = day;
         }
         const bubble = document.createElement('div');
-        bubble.className = 'message' + (message.actor === 'Cliente' ? '' : ' out');
+        const incoming = message.actor === 'Cliente';
+        bubble.className = incoming ? 'message' : 'message out';
         const meta = document.createElement('small');
-        meta.textContent = message.actor + ' · ' + timeLabel.format(message.at);
+        if (message.actor === 'Natus') {
+          const author = document.createElement('strong');
+          author.textContent = 'Natus';
+          meta.append(author);
+        } else {
+          meta.textContent = incoming ? contactLabel : 'Natu Vale';
+        }
+        meta.append(' · ' + timeLabel.format(message.at));
         const body = document.createElement('p');
         body.textContent = message.body;
         bubble.append(meta, body);

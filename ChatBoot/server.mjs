@@ -819,7 +819,8 @@ createServer(async (req, res) => {
       return reply(res, 200, {
         name: session.name, demo, officialNumber, canConfigure: session.name === admin.email,
         chats: db.prepare(`
-          SELECT c.id, COALESCE(saved.name, c.profile_name, c.id) AS displayName, c.status, c.owner, c.option, c.activity, c.alert,
+          SELECT c.id, saved.name AS savedName, COALESCE(saved.name, c.profile_name, c.id) AS displayName,
+            c.status, c.owner, c.option, c.activity, c.alert,
             latest.body AS preview, latest.at AS last_at,
             (SELECT COUNT(*) FROM messages m WHERE m.chat = c.id AND m.actor = 'Cliente'
               AND m.internal = 0 AND m.id > COALESCE(r.last_message, 0)) AS unread

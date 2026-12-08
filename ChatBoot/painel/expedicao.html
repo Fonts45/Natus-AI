@@ -4,24 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Expedição | Natus</title>
+<link rel="icon" href="/assets/favicon-natu-vale-circular.svg" type="image/svg+xml">
+<script>
+  try {
+    const appearance = JSON.parse(localStorage.getItem('natus.panel.appearance'));
+    if (appearance?.rail === 'offwhite') document.documentElement.dataset.panelRail = 'offwhite';
+  } catch { /* Usa a cor padrão quando a preferência não estiver disponível. */ }
+</script>
 <style>
-  :root { color-scheme: light; --ink:#203229; --green:#215037; --muted:#53645a; --line:#dce5df; --surface:#fff; --wash:#f3f6f2; }
+  :root {
+    color-scheme: light;
+    --ink:#151917; --green:#215037; --muted:#53645a; --line:#d8d4cb;
+    --surface:#fdfdfd; --canvas:#f7f6f4; --chrome:#215037; --chrome-ink:#fff;
+    --chrome-hover:#ffffff24; --rail-width:64px; --top-height:43px;
+  }
+  :root[data-panel-rail="offwhite"] { --chrome:#F0ECE5; --chrome-ink:#215037; --chrome-hover:#21503718; }
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--wash); color:var(--ink); font:15px/1.5 system-ui, sans-serif; }
-  .masthead { background:var(--green); color:white; }
-  .masthead-inner, main { max-width:1240px; margin:auto; padding-inline:clamp(16px, 4vw, 40px); }
-  .masthead-inner { display:flex; align-items:center; justify-content:space-between; min-height:66px; gap:16px; }
-  .brand { display:flex; align-items:center; gap:12px; font-size:18px; font-weight:700; }
-  .brand img { width:36px; height:40px; object-fit:contain; }
-  a { color:inherit; text-underline-offset:4px; }
-  main { padding-block:clamp(24px, 5vw, 48px); }
+  body { margin:0; background:var(--chrome); color:var(--ink); font:14px/1.45 "Segoe UI", Arial, sans-serif; }
+  .masthead { display:flex; align-items:center; justify-content:space-between; height:var(--top-height); padding:0 13px; color:var(--chrome-ink); }
+  .brand { display:inline-flex; align-items:center; gap:9px; color:inherit; text-decoration:none; font-size:15px; font-weight:700; }
+  .brand img { width:24px; height:27px; object-fit:contain; }
+  :root[data-panel-rail="offwhite"] .brand img { content:url('/assets/logo-natu-vale.png'); }
+  .rail { position:fixed; top:var(--top-height); bottom:0; left:0; display:flex; flex-direction:column; align-items:center; gap:6px; width:var(--rail-width); padding:9px 0 14px; }
+  .rail .rail-icon { flex:none; display:grid; place-items:center; width:40px; height:40px; padding:0; border:0; border-radius:50%; color:inherit; background:transparent; }
+  .rail .rail-icon:is(:hover,[aria-current="page"]) { background:var(--chrome-hover); }
+  .rail-icon svg { width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+  .masthead :focus-visible { outline-color:var(--chrome-ink); }
+  .rail-brand { width:27px; height:27px; margin-top:auto; }
+  .page { min-height:calc(100dvh - var(--top-height)); margin-left:var(--rail-width); border-radius:13px 0 0; background:var(--canvas); }
+  main { max-width:1240px; margin:auto; padding:clamp(22px, 4vw, 45px) clamp(16px, 4vw, 40px); }
   .headline { display:flex; align-items:end; justify-content:space-between; flex-wrap:wrap; gap:16px; margin-bottom:22px; }
-  h1 { margin:0; font-size:clamp(30px, 5vw, 44px); letter-spacing:-.045em; line-height:1.1; }
+  h1 { margin:0; font-size:clamp(26px, 4vw, 34px); letter-spacing:-.02em; line-height:1.15; font-weight:600; }
   p { margin:0; }
   .muted { color:var(--muted); }
   .headline p { margin-top:8px; }
   button, input, select { font:inherit; }
-  button { cursor:pointer; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--green); min-height:40px; padding:6px 13px; font-weight:650; }
+  button { cursor:pointer; border:1px solid var(--line); border-radius:999px; background:var(--surface); color:var(--green); min-height:40px; padding:6px 14px; font-weight:600; }
   button:disabled { opacity:.5; cursor:default; }
   button:hover:not(:disabled) { background:#e7f0e9; }
   button.primary { background:var(--green); color:white; border-color:var(--green); }
@@ -34,14 +52,14 @@
   .surface { margin-top:16px; background:var(--surface); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
   .filters { display:flex; align-items:end; gap:12px; flex-wrap:wrap; padding:16px; }
   label { display:grid; gap:4px; font-weight:600; }
-  input, select { width:100%; min-height:39px; padding:7px 9px; color:var(--ink); background:white; border:1px solid #bccdc0; border-radius:7px; }
+  input, select { width:100%; min-width:0; min-height:39px; padding:7px 12px; color:var(--ink); background:#f3f2f1; border:1px solid var(--line); border-radius:8px; }
   .filters label { flex:1 1 145px; }
   .table-scroll { overflow:auto; }
   table { border-collapse:collapse; width:100%; min-width:770px; }
   th, td { text-align:left; padding:10px 12px; border-top:1px solid var(--line); vertical-align:middle; }
-  th { background:#eef4ef; font-size:13px; font-weight:700; }
+  th { background:#f0ece5; font-size:13px; font-weight:600; }
   td { font-variant-numeric:tabular-nums; }
-  tr:hover td { background:#f7faf7; }
+  tr:hover td { background:#f7f6f4; }
   td:first-child { font-weight:700; }
   .status { font-size:13px; display:inline-block; padding:3px 8px; border-radius:20px; background:#f2f2ee; white-space:nowrap; }
   .status.delivered { background:#e9f4eb; color:#23613e; }
@@ -53,16 +71,28 @@
   dialog::backdrop { background:#14271dc4; }
   dialog h2 { margin:0 0 8px; }
   #tracking-result { margin:8px 0 18px; white-space:pre-wrap; }
+  @media (max-width:720px) {
+    :root { --rail-width:0px; --top-height:52px; }
+    .masthead { padding-inline:8px; }
+    .rail { position:static; flex-direction:row; gap:0; width:auto; padding:0; }
+    .rail-brand { display:none; }
+    .page { border-radius:0; }
+  }
   @media (max-width:560px) { .metrics { gap:6px; } .metrics div { padding:9px; } .metrics dt { font-size:13px; } dd { font-size:22px; } }
 </style>
 </head>
 <body>
 <header class="masthead">
-  <div class="masthead-inner">
-    <div class="brand"><img src="/assets/logo-carregamento.svg" alt="">Natus</div>
-    <a href="/">Voltar ao atendimento</a>
-  </div>
+  <a class="brand" href="/" aria-label="Natus, voltar ao atendimento"><img src="/assets/logo-carregamento.svg" alt="" width="24" height="27">Natus</a>
+  <nav class="rail" aria-label="Navegação da plataforma">
+    <a class="rail-icon" href="/" aria-label="Voltar ao atendimento" title="Voltar ao atendimento"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H4l1.6-3.7a7.5 7.5 0 1 1 14.4-3.8Z"/></svg></a>
+    <a class="rail-icon" href="/#personalizacao" aria-label="Configurações" title="Configurações"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 3-.6 2.7-2 .9L4 5.8l-2 3.4 1.9 1.9v2.1L2 15l2 3.4 2.5-.8 2 .9L9 21h4l.6-2.5 2-.9 2.5.8 2-3.4-1.9-1.9V11l1.9-1.8-2-3.4-2.5.8-2-.9L13 3z"/><circle cx="11" cy="12" r="3"/></svg></a>
+    <a class="rail-icon" href="/expedicao" aria-label="Expedição" aria-current="page" title="Expedição"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 5h13M8 12h13M8 19h13"/><path d="M3 5h.2M3 12h.2M3 19h.2" stroke-width="3"/></svg></a>
+    <button type="button" class="rail-icon" id="logout" aria-label="Sair" title="Sair"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m4 20 5-5m6-6 5-5m-8 2 6 6m-4-8 6 6m-8-3-3 3a3 3 0 0 0 0 4l1 1a3 3 0 0 0 4 0l3-3M7 18l-1 3"/></svg></button>
+    <img class="rail-brand" src="/assets/favicon-natu-vale-circular.svg" alt="" width="27" height="27">
+  </nav>
 </header>
+<div class="page">
 <main>
   <div class="headline">
     <div><h1>Expedição</h1><p id="last-update" class="muted">Carregando a base de envios…</p></div>
@@ -90,6 +120,7 @@
     <div class="pager"><p class="muted" id="page-info" aria-live="polite"></p><div><button id="previous" disabled>Anterior</button><button id="next" disabled>Próxima</button></div></div>
   </section>
 </main>
+</div>
 <dialog id="import-dialog" aria-labelledby="import-title">
   <h2 id="import-title">Importar atualização</h2>
   <p class="muted">Selecione a exportação <strong>natus-expedicao.json</strong> gerada a partir da planilha Pedidos Enviados.</p>
@@ -136,6 +167,18 @@
     target.dataset.error = String(error);
     target.hidden = !message;
   }
+
+  el('logout').onclick = async () => {
+    try {
+      const response = await fetch('/api/action', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({action:'logout'}),
+      });
+      if (!response.ok && response.status !== 401) throw new Error();
+      location.assign('/');
+    } catch {
+      feedback(el('feedback'), 'Não foi possível sair. Tente novamente.', true);
+    }
+  };
 
   function displaySyncStatus(snapshot, failure) {
     el('last-update').textContent = snapshot ? `Última atualização bem-sucedida em ${date.format(snapshot.imported_at)}` :
