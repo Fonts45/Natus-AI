@@ -450,19 +450,19 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     if (!demo && sabbathAt(now())) return sendSabbathNotice(id);
     let reply = message;
     if (contact) {
-      if (!await send(id, contact.intro, 'Natus', false, null, false, null, link)) return sendSabbathNotice(id);
+      if (!await send(id, contact.intro)) return sendSabbathNotice(id);
     }
     else if (!list) {
       if (salutation) reply = greet(message);
       else if (firstContact && welcome) reply = `Olá! ${message}`;
     }
-    if (!await send(id, reply, 'Natus', buttons, contact, list, null, contact ? null : link)) return sendSabbathNotice(id);
+    if (!await send(id, reply, 'Natus', buttons, contact, list, null, link)) return sendSabbathNotice(id);
     if (followUp && !await send(id, followUp.text, 'Natus', followUp.buttons)) return sendSabbathNotice(id);
   };
-  const sendContact = (option, { intro, link } = {}) => {
+  const sendContact = (option, { intro } = {}) => {
     const card = contactCards[option];
     const message = [intro, replies[contactReply[option]]].filter(Boolean).join('\n\n');
-    return respond(card.name + ' · +' + card.number, false, { ...card, intro: message }, false, false, null, link);
+    return respond(card.name + ' · +' + card.number, false, { ...card, intro: message });
   };
   const showMenu = () => {
     if (previous?.welcome_menu_sent) return;
@@ -477,16 +477,14 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   const jobSectorChoice = selection ? body : 'jobs-' + (request === 'nenhuma' ? 'outro' : request);
   const jobSector = awaitingJobSector && jobSectors.find(({ id }) => id === jobSectorChoice);
   if (jobSector) {
-    db.prepare("UPDATE chats SET status = 'resolvido', step = 0 WHERE id = ?").run(id);
+    const card = contactCards[3];
     const sector = jobSector.id.slice('jobs-'.length);
-    if (sector === 'outro') {
-      await sendContact(3);
-      return;
-    }
     const note = `Olá! Tenho experiência em ${sector}. Vou enviar meu currículo.`;
-    await sendContact(3, {
-      link: { title: 'Falar com o RH', url: `https://wa.me/${contactCards[3].number}?text=${encodeURIComponent(note)}` },
-    });
+    const contact = sector === 'outro' ? card : null;
+    const link = contact ? null : { title: 'Conversar', url: `https://wa.me/${card.number}?text=${encodeURIComponent(note)}` };
+    const label = contact ? card.name + ' · +' + card.number : card.name;
+    if (!await send(id, label, 'Natus', false, contact, false, null, link)) return sendSabbathNotice(id);
+    db.prepare("UPDATE chats SET status = 'resolvido', step = 0 WHERE id = ?").run(id);
     return;
   }
   const startInstitution = option => {
