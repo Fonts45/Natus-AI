@@ -7,9 +7,13 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { sameSecret, verifyWebhook } from './scripts/verificar-webhook.mjs';
 import { createTracking, formatTrackingTimeline, trackingInvoice, trackingPrompt } from './scripts/rastrear-pedido.mjs';
-import { getNumericCnpj } from './scripts/cnpj.mjs';
+import { formatCnpj, getNumericCnpj } from './scripts/cnpj.mjs';
 import { openExpedition } from './scripts/expedicao.mjs';
-import { createSchoolUniformFlow, isSchoolBuyerChoice, schoolProfilePrompt } from './scripts/uniforme-escolar.mjs';
+import { createSchoolUniformFlow, isSchoolBuyerChoice, schoolProfilePrompt, schoolProfileStep } from './scripts/uniforme-escolar.mjs';
+import {
+  createSchoolIdentity, institutionContinueAction, isSchoolIdentityChoice, schoolIdentityActions,
+  schoolIdentityPrompt, schoolIdentityStep, teamIdentityPrompt,
+} from './scripts/identidade-escolar.mjs';
 import { customOrder, customQuantityPrompt, defaultCustomMinimum, isCustomMinimumChoice } from './scripts/uniforme-personalizado.mjs';
 import { createOpenAnswer, publicAnswer } from './scripts/respostas-abertas.mjs';
 
@@ -91,6 +95,7 @@ for (const [column, type] of Object.entries({
   if (!chatColumns.has(column)) db.exec('ALTER TABLE chats ADD COLUMN ' + column + ' ' + type);
 }
 const welcomeMenuPrompt = 'Para iniciarmos seu atendimento, selecione uma das opções abaixo:';
+const schoolIdentity = createSchoolIdentity(db);
 if (!chatColumns.has('welcome_menu_sent')) {
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -119,6 +124,11 @@ const sessions = new Map();
 const attempts = new Map();
 const page = readFileSync(new URL('./painel/index.html', import.meta.url));
 const expeditionPage = readFileSync(new URL('./painel/expedicao.html', import.meta.url));
+const institutionPages = new Map([
+  ['/cnpj-instituicao', ['cnpj-instituicao.html', 'text/html; charset=utf-8']],
+  ['/instituicoes', ['instituicoes.html', 'text/html; charset=utf-8']],
+  ['/assets/instituicoes.css', ['instituicoes.css', 'text/css; charset=utf-8']],
+]);
 let expedition;
 try {
   expedition = openExpedition({ directory: env.NATUS_EXPEDITION_DIR?.trim() || (!render ? dataDirectory : null), hosted: render, demo });
@@ -251,7 +261,7 @@ function sabbathAt(at) {
   return null;
 }
 
-async function send(id, body, actor = 'Natus', buttons = false, contact = null, list = false, sabbathNotice = null) {
+async function send(id, body, actor = 'Natus', buttons = false, contact = null, list = false, sabbathNotice = null, formUrl = null) {
   if (!demo && actor === 'Natus' && sabbathAt(now()) !== sabbathNotice) return false;
   // Reserve the menu before sending, since a timeout can occur after WhatsApp accepts it.
   if (list && !db.prepare('UPDATE chats SET welcome_menu_sent = 1 WHERE id = ? AND welcome_menu_sent = 0').run(id).changes) return true;
@@ -261,6 +271,10 @@ async function send(id, body, actor = 'Natus', buttons = false, contact = null, 
           name: { formatted_name: contact.name, first_name: contact.name },
           phones: [{ phone: `+${contact.number}`, wa_id: contact.number, type: 'WORK' }],
         }] }
+      : formUrl
+        ? { type: 'interactive', interactive: { type: 'cta_url', body: { text: body }, action: {
+            name: 'cta_url', parameters: { display_text: 'Verificar CNPJ', url: formUrl },
+          } } }
       : list
         ? { type: 'interactive', interactive: { type: 'list', body: { text: body }, action: {
             button: 'Escolha uma opção', sections: [{ rows: menuRows }],
@@ -275,10 +289,60 @@ async function send(id, body, actor = 'Natus', buttons = false, contact = null, 
       method: 'POST', headers: { ...metaHeaders, 'Content-Type': 'application/json' },
       body: JSON.stringify({ messaging_product: 'whatsapp', to: id, ...payload }), signal: AbortSignal.timeout(10000),
     });
+    if (formUrl && response.status === 400) return send(id, body + '\n\nVerificar CNPJ: ' + formUrl);
     if (!response.ok) throw new Error(`WhatsApp recusou a mensagem (HTTP ${response.status}).`);
   }
   record(id, actor, body);
   return true;
+}
+
+const institutionStepActive = chat => (chat?.option === 1 || chat?.option === 6) && chat.step === schoolIdentityStep &&
+  chat.status === 'natus' && !chat.manual_pause;
+const institutionButtons = actions => actions.map(action => action === schoolIdentityActions.verify
+  ? { ...action, title: 'Pedir verificação' } : action);
+const schoolText = text => text.replaceAll('*', '');
+
+function serveInstitutionPage(res, pathname) {
+  const [file, mime] = institutionPages.get(pathname);
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+  return res.writeHead(200, { 'Content-Type': mime }).end(readFileSync(new URL('./painel/' + file, import.meta.url)));
+}
+
+function institutionFormUrl(token) {
+  const base = env.NATUS_PUBLIC_URL || env.RENDER_EXTERNAL_URL || (demo ? `http://127.0.0.1:${port}` : null);
+  if (!base) return null;
+  const url = new URL('/cnpj-instituicao', base);
+  if (url.protocol !== 'https:' && !demo) return null;
+  url.hash = token;
+  return url.href;
+}
+
+function advanceInstitution(id, option, action) {
+  const request = schoolIdentity.request(id);
+  if (action === schoolIdentityActions.retry.id) {
+    return { message: 'Informe outro CNPJ da instituição ou mantenedora responsável.', retry: true };
+  }
+  if (action === schoolIdentityActions.menu.id) {
+    schoolIdentity.close(id);
+    db.prepare("UPDATE chats SET option = NULL, step = 0 WHERE id = ?").run(id);
+    return { message: 'Use o cartão de opções já enviado na conversa.', menu: true };
+  }
+  if (action === institutionContinueAction(option).id && request?.outcome === 'aprovado' && schoolIdentity.approved(request.cnpj)) {
+    schoolIdentity.close(id);
+    db.prepare("UPDATE chats SET status = 'resolvido', step = 0 WHERE id = ?").run(id);
+    const area = option === 6 ? 'uniformes da equipe' : 'uniformes escolares';
+    return { message: `Continue com o setor de ${area}. A equipe validará a representação institucional antes de compartilhar informações restritas.`, contact: true };
+  }
+  if (action === schoolIdentityActions.verify.id && ['nao-confirmado', 'irregular', 'indisponivel', 'limite'].includes(request?.outcome)) {
+    const detail = request.cnpj ? 'CNPJ para verificação institucional: ' + formatCnpj(request.cnpj) : 'Solicitação de verificação institucional.';
+    const indication = request.indication ? ' A consulta encontrou indícios de vínculo adventista que exigem conferência.' : '';
+    record(id, 'Natus', detail + indication);
+    schoolIdentity.close(id);
+    db.prepare("UPDATE chats SET status = 'humano', manual_pause = 1, automation_opt_in = 0, owner = 'WhatsApp Business', alert = 1 WHERE id = ?").run(id);
+    return { message: 'Sua solicitação foi encaminhada à equipe comercial para verificar o vínculo e a representação institucional.' };
+  }
+  return null;
 }
 
 async function sendSabbathNotice(id) {
@@ -368,7 +432,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   const { replies, minimum } = automation;
 
   let replied = false;
-  const respond = async (message, welcome = true, contact = null, list = false, buttons = false, followUp = null) => {
+  const respond = async (message, welcome = true, contact = null, list = false, buttons = false, followUp = null, formUrl = null) => {
     if (replied || (!demo && now() - at > 120000)) return;
     replied = true;
     if (!demo && sabbathAt(now())) return sendSabbathNotice(id);
@@ -380,12 +444,13 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       if (salutation) reply = greet(message);
       else if (firstContact && welcome) reply = `Olá! ${message}`;
     }
-    if (!await send(id, reply, 'Natus', buttons, contact, list)) return sendSabbathNotice(id);
+    if (!await send(id, reply, 'Natus', buttons, contact, list, null, formUrl)) return sendSabbathNotice(id);
     if (followUp && !await send(id, followUp.text, 'Natus', followUp.buttons)) return sendSabbathNotice(id);
   };
-  const sendContact = option => {
+  const sendContact = (option, intro) => {
     const card = contactCards[option];
-    return respond(card.name + ' · +' + card.number, false, { ...card, intro: replies[contactReply[option]] });
+    const message = [intro, replies[contactReply[option]]].filter(Boolean).join('\n\n');
+    return respond(card.name + ' · +' + card.number, false, { ...card, intro: message });
   };
   const showMenu = () => {
     if (previous?.welcome_menu_sent) return;
@@ -394,6 +459,34 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     const welcome = name ? `${address}, *${name}*!` : `${address}!`;
     return respond(`${welcome}\n\n${welcomeMenuPrompt}`, false, null, true);
   };
+  const wantsMenu = /^(?:menu|(?:quero )?voltar (?:ao|pro|para o) menu)$/.test(request);
+  const startInstitution = option => {
+    db.prepare("UPDATE chats SET option = ?, status = 'natus', owner = NULL, reminder = 0, alert = 0, step = ? WHERE id = ?")
+      .run(option, schoolIdentityStep, id);
+    const formUrl = institutionFormUrl(schoolIdentity.open(id));
+    return respond(option === 6 ? teamIdentityPrompt : schoolIdentityPrompt, false, null, false, false, null, formUrl);
+  };
+  if (body === 'school-institution') {
+    if (selection !== 'school' || previous?.option !== 1 || previous.step !== schoolProfileStep || previous.status !== 'natus') return;
+    await startInstitution(1);
+    return;
+  }
+  if (institutionStepActive(previous)) {
+    if (selection === 'school-cnpj' || wantsMenu) {
+      const result = advanceInstitution(id, previous.option, wantsMenu ? schoolIdentityActions.menu.id : body);
+      if (result?.menu && !previous.welcome_menu_sent) await showMenu();
+      else if (result?.contact) await sendContact(previous.option, result.message);
+      else if (result) await respond(result.message, false);
+      return;
+    }
+    if (!selection) {
+      if (!schoolIdentity.request(id)) schoolIdentity.open(id);
+      const result = await schoolIdentity.verify(id, body, previous.option);
+      await respond(result.message, false, null, false, institutionButtons(result.actions));
+      return;
+    }
+    schoolIdentity.close(id);
+  } else if (selection === 'school-cnpj') return;
 
   const closing = /^(?:(?:nao|oi|ola|bom dia|boa tarde|boa noite|ok|certo|beleza|entendi|perfeito|ta bom|tudo certo) )*(?:(?:muito )?obrigad[oa]|valeu|agradeco|gratidao)(?: (?:mesmo|pela ajuda|pelo atendimento|pelo retorno|pelas informacoes|por tudo|bom dia|boa tarde|boa noite))*$/;
   if (closing.test(normalized)) {
@@ -403,7 +496,6 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   }
   const asksForHelp = /^(?:preciso (?:de )?ajuda|pode(?:m)? me ajudar|tenho (?:uma )?duvida|(?:quero|gostaria de) (?:saber mais|(?:ter )?(?:mais )?informacoes))(?: por favor)?$/;
   const needsOptions = !request || asksForHelp.test(request);
-  const wantsMenu = /^(?:menu|(?:quero )?voltar (?:ao|pro|para o) menu)$/.test(request);
   const inTracking = previous?.option === 4 && ['pendente', 'natus'].includes(previous.status);
   const awaitingTrackingCnpj = inTracking && previous.step === trackingStep.cnpj;
   const trackingVote = selection === 'tracking-feedback' ? trackingVotePattern.exec(body) : null;
@@ -511,8 +603,8 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     [4, /\b(rastre\w*|acompanhar (meu |o )?pedido|status (do |de |do meu )?pedido|cade (o |meu )?pedido|meu pedido (chega|foi enviado))\b/],
     [3, /\b(curriculo|vaga[s]?|emprego|trabalhar (com voces|na natu vale)|trabalhe conosco)\b/],
     [2, outsideAdventist],
+    [6, /\b(?:uniformes? da equipe\b|(?=.*\badventist[ao]s?\b)(?=.*\b(?:equipe|professores|funcionarios)\b))/],
     [1, schoolItems],
-    [6, /\b(?:uniformes? da equipe$|(?=.*\badventist[ao]s?\b)(?=.*\b(?:equipe|professores|funcionarios)\b))/],
     [2, customItems],
     [1, adventist],
     [1, /\buniformes?\b/],
@@ -539,14 +631,17 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     else await respond(result.message, false, null, false, result.buttons);
     return;
   }
+  if (option === 6) {
+    await startInstitution(6);
+    return;
+  }
   if (schoolSelection || option === 1 || stayingInSchool) {
     const step = schoolSelection || requestedChoice === '1' ? 0 : schoolStep;
     const result = await schoolUniform({ step, body, request, location, profilePrompt: replies.schoolProfile });
     if (!demo && now() - at > 120000) return;
     db.prepare('UPDATE chats SET option = 1, status = ?, owner = NULL, reminder = 0, alert = 0, step = ? WHERE id = ?')
       .run(result.step ? 'natus' : 'resolvido', result.step, id);
-    if (result.contact) await sendContact(1);
-    else await respond(result.message, false, null, false, result.buttons);
+    await respond(result.message, false, null, false, result.buttons);
     return;
   }
   if (option === null) {
@@ -695,6 +790,7 @@ async function webhook(req, res, path) {
         let selection = null;
         if (menuRows.some(row => row.id === listReply?.id)) selection = 'menu';
         else if (isSchoolBuyerChoice(buttonReply?.id)) selection = 'school';
+        else if (isSchoolIdentityChoice(buttonReply?.id)) selection = 'school-cnpj';
         else if (isCustomMinimumChoice(buttonReply?.id)) selection = 'custom-minimum';
         else if (trackingVotePattern.test(buttonReply?.id ?? '')) selection = 'tracking-feedback';
         const location = message.type === 'location' ? message.location : null;
@@ -736,11 +832,50 @@ createServer(async (req, res) => {
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.end(page);
     }
+    if (req.method === 'GET' && ['/cnpj-instituicao', '/assets/instituicoes.css'].includes(path.pathname)) {
+      return serveInstitutionPage(res, path.pathname);
+    }
 
     const token = /(?:^|;\s*)natus=([a-f0-9]{64})(?:;|$)/.exec(req.headers.cookie || '')?.[1];
     const session = sessions.get(token);
     const method = req.method;
     if (method === 'POST' && !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) fail(415, 'Use JSON.');
+    if (method === 'POST' && path.pathname === '/api/cnpj-instituicao') {
+      const { token: verificationToken, cnpj, action } = JSON.parse(await readBody(req, 1024)) ?? {};
+      return await serial(async () => {
+        const id = schoolIdentity.chatFor(verificationToken);
+        const chat = id && get(id);
+        if (!institutionStepActive(chat)) fail(410, 'Este formulário expirou. Abra novamente o botão Verificar CNPJ no WhatsApp.');
+        if (!demo && sabbathAt(now())) fail(409, 'O atendimento está em pausa. Tente novamente após o horário de atendimento.');
+        if (!action) {
+          const result = await schoolIdentity.verify(id, cnpj, chat.option);
+          return reply(res, 200, { ...result, message: schoolText(result.message) });
+        }
+        const result = advanceInstitution(id, chat.option, action);
+        if (!result) fail(409, 'Faça uma nova consulta antes de escolher esta opção.');
+        if (result.contact) {
+          const card = contactCards[chat.option];
+          const intro = result.message + '\n\n' + readAutomation().replies[contactReply[chat.option]];
+          try {
+            if (!await send(id, intro)) throw new Error('Fora do horário');
+            if (!await send(id, card.name + ' · +' + card.number, 'Natus', false, card)) throw new Error('Fora do horário');
+            return reply(res, 200, { message: result.message + ' Enviamos o contato pelo WhatsApp.' });
+          } catch {
+            return reply(res, 200, { message: result.message, contact: { name: card.name, phone: card.number } });
+          }
+        }
+        if (result.menu && !get(id).welcome_menu_sent) {
+          try {
+            if (await send(id, 'Olá!\n\n' + welcomeMenuPrompt, 'Natus', false, null, true)) {
+              return reply(res, 200, { message: 'Volte ao WhatsApp para usar o cartão de opções recém-enviado.' });
+            }
+          } catch {
+            return reply(res, 200, { message: 'Volte ao WhatsApp e digite “menu” para continuar.' });
+          }
+        }
+        return reply(res, 200, { message: result.message });
+      });
+    }
     if (method === 'POST' && ['/api/expedicao/sync', '/api/expedicao/sync/failure'].includes(path.pathname)) {
       const token = env.NATUS_EXPEDITION_SYNC_TOKEN?.trim();
       if (!token || !sameSecret(req.headers.authorization || '', `Bearer ${token}`)) fail(401, 'Sincronização não autorizada.');
@@ -772,8 +907,21 @@ createServer(async (req, res) => {
       return reply(res, 200, { ok: true });
     }
     if (!session || session.expiry <= now()) {
-      if (method === 'GET' && path.pathname === '/expedicao') return res.writeHead(302, { Location: '/#access' }).end();
+      if (method === 'GET' && ['/expedicao', '/instituicoes'].includes(path.pathname)) return res.writeHead(302, { Location: '/#access' }).end();
       fail(401, 'Entre para acessar o painel.');
+    }
+    if (method === 'GET' && path.pathname === '/instituicoes') {
+      if (session.name !== admin.email) fail(403, 'Acesso restrito aos administradores.');
+      return serveInstitutionPage(res, path.pathname);
+    }
+    if (path.pathname === '/api/instituicoes' && ['GET', 'POST'].includes(method)) {
+      if (session.name !== admin.email) fail(403, 'Acesso restrito aos administradores.');
+      if (method === 'POST') {
+        const institution = schoolIdentity.save(JSON.parse(await readBody(req, 4096)), session.name);
+        if (!institution) fail(400, 'Confira o CNPJ, o nome da instituição, o município, a UF e o status.');
+        return reply(res, 200, { institution });
+      }
+      return reply(res, 200, { institutions: schoolIdentity.list() });
     }
     if (['/expedicao', '/api/expedicao', '/api/expedicao/rastreio'].includes(path.pathname)) {
       if (session.name !== admin.email) fail(403, 'Acesso restrito aos administradores.');
@@ -916,6 +1064,7 @@ createServer(async (req, res) => {
 });
 
 setInterval(() => {
+  schoolIdentity.expire();
   for (const [key, session] of sessions) if (session.expiry <= now()) sessions.delete(key);
   for (const [key, attempt] of attempts) if (attempt.until <= now()) attempts.delete(key);
   for (const [key, attempt] of trackingAttempts) if (attempt.until <= now()) trackingAttempts.delete(key);

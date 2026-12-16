@@ -1,0 +1,28 @@
+:root { color-scheme: light; font: 16px/1.5 "Segoe UI", sans-serif; color: #17271e; background: #f0ece5; --green: #215037; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { width: min(92%, 66rem); margin: 0 auto; padding-block: clamp(1.5rem, 6vw, 4rem); }
+.compact { max-width: 38rem; }
+.brand { display: flex; gap: .7rem; align-items: center; margin-bottom: 1.25rem; color: var(--green); font-weight: 700; }
+.brand img { width: 40px; height: 40px; }
+h1 { color: var(--green); font-size: clamp(1.5rem, 5vw, 2.1rem); line-height: 1.2; margin: 0 0 .8rem; }
+.card { background: white; border: 1px solid #d9e0d9; border-radius: 18px; padding: clamp(1.1rem, 4vw, 2rem); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
+label { display: grid; gap: .3rem; font-weight: 600; }
+input, select, button { font: inherit; padding: .65rem .85rem; border-radius: 9px; border: 1px solid #aab9af; min-height: 44px; }
+input, select { width: 100%; background: #fbfcfa; }
+button { cursor: pointer; background: white; color: var(--green); font-weight: 650; }
+button[type=submit] { color: white; background: var(--green); border-color: var(--green); }
+button:disabled { cursor: wait; opacity: .65; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+.actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-top: 1rem; }
+.notice { white-space: pre-line; margin: 1rem 0 0; }
+.error { color: #8a2727; }
+.spinner { width: 1rem; height: 1rem; border: 2px solid #ccd7ce; border-top-color: var(--green); border-radius: 50%; }
+@media (prefers-reduced-motion: no-preference) { .spinner { animation: spin .8s linear infinite; } @keyframes spin { to { transform: rotate(360deg); } } }
+[hidden] { display: none !important; }
+.records { margin-top: 1.5rem; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: .6rem; border-bottom: 1px solid #d9e0d9; vertical-align: top; text-align: left; overflow-wrap: anywhere; }
+td:first-child { min-width: 11rem; }
+a { color: var(--green); }

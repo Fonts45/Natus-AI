@@ -1,5 +1,3 @@
-import { hasNumericCnpj } from './cnpj.mjs';
-
 const catalogUrl = 'https://api-usuario.educacaoadventista.org.br/api/v1/encontre-uma-escola/localizacao';
 const schoolFinder = 'https://www.encontreumaescola.com.br/mapa';
 const schoolTypes = new Set(['Escola', 'Colégio', 'Internato']);
@@ -17,8 +15,7 @@ const verifiedMapLocations = new Map([
     address: 'Rua Desembargador Ferreira Pinto, 721, Centro, Itaboraí - RJ, CEP 24800-205',
   }],
 ]);
-const profileStep = 1;
-const cnpjStep = 2;
+export const schoolProfileStep = 1;
 const addressStep = 3;
 
 const buyerButtons = [
@@ -27,14 +24,12 @@ const buyerButtons = [
 ];
 export const isSchoolBuyerChoice = id => buyerButtons.some(button => button.id === id);
 const familyPattern = /\b(?:pessoa fisica|sou (?:uma? )?(?:pai|mae|alun[oa])|responsavel (?:por |pelo |pela )?(?:um |uma )?alun[oa]|meu filho|minha filha|compra particular|para uso pessoal)\b/;
-const institutionPattern = /^(?:instituicao(?: da rede)?|pessoa juridica|empresa|sou da escola)$|\b(?:represento (?:a|uma) (?:escola|colegio|instituicao)|(?:falo|compro) em nome d[ao] (?:escola|colegio|instituicao)|sou d[ao] (?:secretaria|direcao|compras))\b/;
 const cepPattern = /\b\d{5}-?\d{3}\b/;
 const statePattern = /^(?:AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MG|MS|MT|PA|PB|PE|PI|PR|RJ|RN|RO|RR|RS|SC|SE|SP|TO)$/;
 const distanceFormat = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
 
 const familyPolicy = 'Vendemos uniformes escolares exclusivamente para instituições da Rede Adventista.';
 const askAddress = 'Para encontrar uma escola próxima, envie seu CEP, informe rua, cidade e UF ou compartilhe sua localização pelo WhatsApp.';
-const askCnpj = 'Qual é o CNPJ da unidade ou da mantenedora da Rede Adventista?';
 export const schoolProfilePrompt = 'Você procura uniforme escolar para uso pessoal ou representa uma instituição da Rede Adventista?';
 
 const normalize = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu, '')
@@ -203,16 +198,8 @@ export function createSchoolUniformFlow({ routesKey = '' } = {}) {
       return { step: addressStep, message: 'Ainda não consegui localizar uma unidade próxima. Envie o CEP ou compartilhe sua localização pelo WhatsApp.\n\nVocê também pode consultar o localizador oficial:\n' + schoolFinder };
     }
 
-    if (hasNumericCnpj(body)) return { step: 0, contact: true };
-    if (step === cnpjStep && /\d/.test(body)) {
-      return { step: cnpjStep, message: 'Esse CNPJ parece inválido. Pode conferir e enviar novamente?' };
-    }
-
-    if (step === cnpjStep || body === 'school-institution' || institutionPattern.test(request) || /\bcnpj\b/.test(request)) {
-      return { step: cnpjStep, message: askCnpj };
-    }
     return {
-      step: profileStep,
+      step: schoolProfileStep,
       message: profilePrompt,
       buttons: buyerButtons,
     };

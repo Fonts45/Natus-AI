@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Verificar CNPJ | Natus</title>
+<link rel="stylesheet" href="/assets/instituicoes.css">
+<main class="compact">
+  <div class="brand"><img src="/assets/favicon-natu-vale-circular.svg" alt="">Natus · Natu Vale</div>
+  <section class="card">
+    <h1>Verificar CNPJ</h1>
+    <p>Perfeito! Para identificarmos sua instituição e oferecermos um atendimento mais personalizado, informe o CNPJ da instituição ou mantenedora responsável.</p>
+    <form id="verification">
+      <label for="cnpj">CNPJ da instituição ou mantenedora
+        <input id="cnpj" name="cnpj" maxlength="18" spellcheck="false" autocomplete="off" autocapitalize="characters" required>
+      </label>
+      <div class="actions">
+        <button type="submit">Verificar CNPJ</button>
+        <span class="spinner" aria-hidden="true" hidden></span>
+      </div>
+    </form>
+    <p class="notice" id="result" aria-live="polite" tabindex="-1" hidden></p>
+    <div class="actions" id="next"></div>
+  </section>
+</main>
+<script type="module">
+  const token = location.hash.slice(1);
+  const form = document.getElementById('verification');
+  const input = document.getElementById('cnpj');
+  const label = document.getElementById('result');
+  const actions = document.getElementById('next');
+  const submit = form.querySelector('button');
+  const spinner = form.querySelector('.spinner');
+  function status(message, error = false) {
+    label.textContent = message;
+    label.classList.toggle('error', error);
+    label.hidden = false;
+  }
+  if (!/^[A-Za-z0-9_-]{32}$/.test(token)) {
+    form.hidden = true;
+    status('Abra novamente o botão Verificar CNPJ na sua conversa com o Natus.', true);
+  }
+  input.addEventListener('input', () => {
+    const clean = text => text.toUpperCase().replace(/[^0-9A-Z]/g, '');
+    const position = clean(input.value.slice(0, input.selectionStart)).length;
+    const value = clean(input.value).slice(0, 14);
+    input.value = [value.slice(0, 2), value.slice(2, 5), value.slice(5, 8)].filter(Boolean).join('.') +
+      (value.length > 8 ? '/' + value.slice(8, 12) : '') + (value.length > 12 ? '-' + value.slice(12) : '');
+    let caret = 0;
+    while (caret < input.value.length && clean(input.value.slice(0, caret)).length < position) caret++;
+    input.setSelectionRange(caret, caret);
+  });
+
+  async function send(data) {
+    if (submit.disabled) return;
+    submit.disabled = true;
+    for (const button of actions.querySelectorAll('button')) button.disabled = true;
+    spinner.hidden = false;
+    form.setAttribute('aria-busy', 'true');
+    status(data.action ? 'Processando…' : 'Consultando o cadastro…');
+    try {
+      const response = await fetch('/api/cnpj-instituicao', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...data, token }),
+      });
+      const result = await response.json();
+      if (response.status === 410) {
+        form.hidden = true;
+        actions.replaceChildren();
+      }
+      if (!response.ok) throw new Error(result.error);
+      status(result.message, ['invalido', 'inexistente', 'indisponivel', 'limite'].includes(result.outcome));
+      actions.replaceChildren();
+      if (data.action) form.hidden = true;
+      for (const action of result.actions || []) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = action.title;
+        button.addEventListener('click', () => {
+          if (action.id === 'school-cnpj-retry') {
+            input.focus();
+            input.select();
+          } else {
+            void send({ action: action.id });
+          }
+        });
+        actions.append(button);
+      }
+      if (result.contact) {
+        const link = document.createElement('a');
+        link.href = 'https://wa.me/' + result.contact.phone;
+        link.textContent = result.contact.name;
+        actions.append(link);
+      }
+      label.focus();
+    } catch (error) {
+      status(error instanceof TypeError ? 'A conexão falhou. Confira a rede e tente novamente.' : error.message, true);
+    } finally {
+      submit.disabled = false;
+      for (const button of actions.querySelectorAll('button')) button.disabled = false;
+      spinner.hidden = true;
+      form.removeAttribute('aria-busy');
+    }
+  }
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    void send({ cnpj: input.value });
+  });
+</script>
+</html>

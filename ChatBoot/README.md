@@ -68,6 +68,14 @@ Configure um **Web Service** com diretório raiz `ChatBoot`, Node.js 24, build `
 
 Cadastre as cinco variáveis `META_*` da tabela no ambiente do serviço. Em `NATUS_ADMIN_CONFIG`, salve o conteúdo JSON de `dados-locais/natus-admin.local.json` como variável privada. Para preservar o SQLite entre deploys, monte um disco persistente e aponte `NATUS_DATA_DIR` para o caminho de montagem. Cadastre na Meta a URL HTTPS do serviço com `/webhook` ao final.
 
+### Identificação de instituições da Rede Adventista
+
+Em **Configurações → Instituições autorizadas**, cadastre o CNPJ completo, o nome, a mantenedora quando aplicável, o município e a UF. Marque **Aprovado** após conferir o vínculo da unidade ou mantenedora. O painel registra a data e a conta administrativa que salvou a decisão.
+
+O formulário chega pelo WhatsApp em **Uniformes Escolares → Instituição da Rede** e em **Uniforme da Equipe**. Ele fica disponível por 30 minutos. O servidor consulta a BrasilAPI, confere o CNPJ inteiro no cadastro de instituições e encaminha para o contato da opção escolhida após a confirmação. A equipe comercial verifica a representação institucional antes de fornecer informações restritas.
+
+O Render usa o próprio endereço em `RENDER_EXTERNAL_URL`. Para outro domínio ou outra hospedagem, configure `NATUS_PUBLIC_URL` com o endereço HTTPS do Natus. A BrasilAPI dispensa chave. O cadastro aprovado fica no SQLite do Natus. Configure `NATUS_DATA_DIR` em armazenamento persistente para manter a base entre reinícios.
+
 ### Painel de expedição
 
 Informe a senha do painel e clique em **Expedição**. O painel mostra os envios da aba `Envios`, com busca por NF, filtros por transportadora e situação e consulta à transportadora quando o emissor foi confirmado.

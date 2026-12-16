@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instituições autorizadas | Natus</title>
+<link rel="stylesheet" href="/assets/instituicoes.css">
+<main>
+  <div class="brand"><img src="/assets/favicon-natu-vale-circular.svg" alt="">Natus · Natu Vale</div>
+  <a href="/">Voltar ao atendimento</a>
+  <section class="card">
+    <h1>Instituições autorizadas</h1>
+    <p>Cadastre o CNPJ completo da unidade ou da mantenedora. Use o status Aprovado depois da conferência do vínculo com a Rede Adventista.</p>
+    <form id="institution">
+      <div class="grid">
+        <label>CNPJ<input name="cnpj" maxlength="18" required></label>
+        <label>Nome da instituição<input name="institution" maxlength="180" required></label>
+        <label>Mantenedora<input name="maintainer" maxlength="180"></label>
+        <label>Município<input name="city" maxlength="180" required></label>
+        <label>UF<input name="uf" maxlength="2" required></label>
+        <label>Status<select name="status"><option value="pendente">Pendente</option><option value="aprovado">Aprovado</option><option value="revogado">Revogado</option></select></label>
+      </div>
+      <div class="actions"><button type="submit">Salvar cadastro</button></div>
+    </form>
+    <p class="notice" id="status" aria-live="polite"></p>
+    <div class="records" tabindex="0" aria-label="Cadastros institucionais">
+      <table>
+        <thead><tr><th>CNPJ</th><th>Instituição</th><th>Município/UF</th><th>Status</th><th>Conferência</th><th>Ação</th></tr></thead>
+        <tbody id="records"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<script type="module">
+  const form = document.getElementById('institution');
+  const notice = document.getElementById('status');
+  const records = document.getElementById('records');
+  const submit = form.querySelector('button');
+  const fields = ['cnpj', 'institution', 'maintainer', 'city', 'uf', 'status'];
+  const labels = { pendente: 'Pendente', aprovado: 'Aprovado', revogado: 'Revogado' };
+  function showStatus(message, error = false) {
+    notice.textContent = message;
+    notice.classList.toggle('error', error);
+  }
+  async function api(options) {
+    const response = await fetch('/api/instituicoes', options);
+    if (response.status === 401) location.assign('/#access');
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    return result;
+  }
+  async function refresh() {
+    const { institutions } = await api();
+    records.replaceChildren();
+    if (!institutions.length) {
+      const cell = records.insertRow().insertCell();
+      cell.colSpan = 6;
+      cell.textContent = 'Nenhuma instituição cadastrada.';
+      return;
+    }
+    for (const item of institutions) {
+      const row = records.insertRow();
+      const cnpj = item.cnpj.replace(/^(.{2})(.{3})(.{3})(.{4})(.{2})$/, '$1.$2.$3/$4-$5');
+      const name = item.maintainer ? item.institution + ' · ' + item.maintainer : item.institution;
+      const date = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' });
+      const audit = date.format(item.reviewed_at) + ' · ' + item.reviewer;
+      for (const value of [cnpj, name, item.city + '/' + item.uf, labels[item.status], audit]) {
+        row.insertCell().textContent = value;
+      }
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.textContent = 'Editar';
+      edit.addEventListener('click', () => {
+        for (const field of fields) form.elements[field].value = item[field];
+        form.elements.cnpj.focus();
+      });
+      row.insertCell().append(edit);
+    }
+  }
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    try {
+      await api({ method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(new FormData(form))) });
+      form.reset();
+      await refresh();
+      showStatus('Cadastro salvo.');
+    } catch (error) {
+      showStatus(error.message, true);
+    } finally {
+      submit.disabled = false;
+    }
+  });
+  refresh().catch(error => showStatus(error.message, true));
+</script>
+</html>
