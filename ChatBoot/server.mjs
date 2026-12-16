@@ -478,12 +478,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   const jobSector = awaitingJobSector && jobSectors.find(({ id }) => id === jobSectorChoice);
   if (jobSector) {
     const card = contactCards[3];
-    const sector = jobSector.id.slice('jobs-'.length);
-    const note = `Olá! Tenho experiência em ${sector}. Vou enviar meu currículo.`;
-    const contact = sector === 'outro' ? card : null;
-    const link = contact ? null : { title: 'Conversar', url: `https://wa.me/${card.number}?text=${encodeURIComponent(note)}` };
-    const label = contact ? card.name + ' · +' + card.number : card.name;
-    if (!await send(id, label, 'Natus', false, contact, false, null, link)) return sendSabbathNotice(id);
+    if (!await send(id, card.name + ' · +' + card.number, 'Natus', false, card)) return sendSabbathNotice(id);
     db.prepare("UPDATE chats SET status = 'resolvido', step = 0 WHERE id = ?").run(id);
     return;
   }
