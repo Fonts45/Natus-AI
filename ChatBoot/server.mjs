@@ -166,6 +166,15 @@ const menuRows = [
   { id: '4', title: '🔎 Rastrear Pedido' },
   { id: '5', title: '⭐ Outros Assuntos', description: 'Elogios ou Observações' },
 ];
+const jobSectorStep = 1;
+const jobSectors = [
+  { id: 'jobs-corte', title: '✂️ Corte' },
+  { id: 'jobs-bordado', title: '🪡 Bordado' },
+  { id: 'jobs-costura', title: '🧵 Costura' },
+  { id: 'jobs-outro', title: 'Outro' },
+];
+const jobSectorList = { button: 'Escolha um setor', sections: [{ rows: jobSectors }] };
+const jobSectorPrompt = 'Em qual área você tem experiência profissional?';
 const invoiceQuestion = 'Qual seria a *Nota Fiscal* da sua encomenda?';
 const trackingQuestion = 'Essa resposta respondeu sua pergunta?';
 const trackingVotePattern = /^tracking-(yes|no):(\d{1,9})$/;
@@ -264,24 +273,24 @@ function sabbathAt(at) {
   return null;
 }
 
-async function send(id, body, actor = 'Natus', buttons = false, contact = null, list = false, sabbathNotice = null, formUrl = null) {
+async function send(id, body, actor = 'Natus', buttons = false, contact = null, list = false, sabbathNotice = null, link = null) {
   if (!demo && actor === 'Natus' && sabbathAt(now()) !== sabbathNotice) return false;
   // Reserve the menu before sending, since a timeout can occur after WhatsApp accepts it.
-  if (list && !db.prepare('UPDATE chats SET welcome_menu_sent = 1 WHERE id = ? AND welcome_menu_sent = 0').run(id).changes) return true;
+  if (list === true && !db.prepare('UPDATE chats SET welcome_menu_sent = 1 WHERE id = ? AND welcome_menu_sent = 0').run(id).changes) return true;
   if (!demo) {
     const payload = contact
       ? { type: 'contacts', contacts: [{
           name: { formatted_name: contact.name, first_name: contact.name },
           phones: [{ phone: `+${contact.number}`, wa_id: contact.number, type: 'WORK' }],
         }] }
-      : formUrl
+      : link
         ? { type: 'interactive', interactive: { type: 'cta_url', body: { text: body }, action: {
-            name: 'cta_url', parameters: { display_text: 'Verificar CNPJ', url: formUrl },
+            name: 'cta_url', parameters: { display_text: link.title, url: link.url },
           } } }
       : list
-        ? { type: 'interactive', interactive: { type: 'list', body: { text: body }, action: {
+        ? { type: 'interactive', interactive: { type: 'list', body: { text: body }, action: list === true ? {
             button: 'Escolha uma opção', sections: [{ rows: menuRows }],
-          } } }
+          } : list } }
       : buttons
       ? { type: 'interactive', interactive: { type: 'button', body: { text: body }, action: {
           buttons: (buttons === true ? ['Sim', 'Não'].map(title => ({ id: title, title })) : buttons)
@@ -292,7 +301,7 @@ async function send(id, body, actor = 'Natus', buttons = false, contact = null, 
       method: 'POST', headers: { ...metaHeaders, 'Content-Type': 'application/json' },
       body: JSON.stringify({ messaging_product: 'whatsapp', to: id, ...payload }), signal: AbortSignal.timeout(10000),
     });
-    if (formUrl && response.status === 400) return send(id, body + '\n\nVerificar CNPJ: ' + formUrl);
+    if (link && response.status === 400) return send(id, `${body}\n\n${link.title}: ${link.url}`);
     if (!response.ok) throw new Error(`WhatsApp recusou a mensagem (HTTP ${response.status}).`);
   }
   record(id, actor, body);
@@ -435,25 +444,25 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   const { replies, minimum } = automation;
 
   let replied = false;
-  const respond = async (message, welcome = true, contact = null, list = false, buttons = false, followUp = null, formUrl = null) => {
+  const respond = async (message, welcome = true, contact = null, list = false, buttons = false, followUp = null, link = null) => {
     if (replied || (!demo && now() - at > 120000)) return;
     replied = true;
     if (!demo && sabbathAt(now())) return sendSabbathNotice(id);
     let reply = message;
     if (contact) {
-      if (!await send(id, contact.intro)) return sendSabbathNotice(id);
+      if (!await send(id, contact.intro, 'Natus', false, null, false, null, link)) return sendSabbathNotice(id);
     }
     else if (!list) {
       if (salutation) reply = greet(message);
       else if (firstContact && welcome) reply = `Olá! ${message}`;
     }
-    if (!await send(id, reply, 'Natus', buttons, contact, list, null, formUrl)) return sendSabbathNotice(id);
+    if (!await send(id, reply, 'Natus', buttons, contact, list, null, contact ? null : link)) return sendSabbathNotice(id);
     if (followUp && !await send(id, followUp.text, 'Natus', followUp.buttons)) return sendSabbathNotice(id);
   };
-  const sendContact = (option, intro) => {
+  const sendContact = (option, { intro, link } = {}) => {
     const card = contactCards[option];
     const message = [intro, replies[contactReply[option]]].filter(Boolean).join('\n\n');
-    return respond(card.name + ' · +' + card.number, false, { ...card, intro: message });
+    return respond(card.name + ' · +' + card.number, false, { ...card, intro: message }, false, false, null, link);
   };
   const showMenu = () => {
     if (previous?.welcome_menu_sent) return;
@@ -463,11 +472,28 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     return respond(`${welcome}\n\n${welcomeMenuPrompt}`, false, null, true);
   };
   const wantsMenu = /^(?:menu|(?:quero )?voltar (?:ao|pro|para o) menu)$/.test(request);
+  const awaitingJobSector = previous?.option === 3 && previous.step === jobSectorStep && previous.status === 'natus';
+  if (selection === 'job-sector' && !awaitingJobSector) return;
+  const jobSector = awaitingJobSector && jobSectors.find(({ id }) => id === (selection ? body : 'jobs-' + request));
+  if (jobSector) {
+    db.prepare("UPDATE chats SET status = 'resolvido', step = 0 WHERE id = ?").run(id);
+    const sector = jobSector.id.slice('jobs-'.length);
+    if (sector === 'outro') {
+      await sendContact(3);
+      return;
+    }
+    const note = `Olá! Tenho experiência em ${sector}. Vou enviar meu currículo em seguida.`;
+    await sendContact(3, {
+      link: { title: 'Falar com o RH', url: `https://wa.me/${contactCards[3].number}?text=${encodeURIComponent(note)}` },
+    });
+    return;
+  }
   const startInstitution = option => {
     db.prepare("UPDATE chats SET option = ?, status = 'natus', owner = NULL, reminder = 0, alert = 0, step = ? WHERE id = ?")
       .run(option, schoolIdentityStep, id);
     const formUrl = institutionFormUrl(schoolIdentity.open(id));
-    return respond(option === 6 ? teamIdentityPrompt : schoolIdentityPrompt, false, null, false, false, null, formUrl);
+    const link = formUrl && { title: 'Verificar CNPJ', url: formUrl };
+    return respond(option === 6 ? teamIdentityPrompt : schoolIdentityPrompt, false, null, false, false, null, link);
   };
   if (body === 'school-institution') {
     if (selection !== 'school' || previous?.option !== 1 || previous.step !== schoolProfileStep || previous.status !== 'natus') return;
@@ -478,7 +504,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     if (selection === 'school-cnpj' || wantsMenu) {
       const result = advanceInstitution(id, previous.option, wantsMenu ? schoolIdentityActions.menu.id : body);
       if (result?.menu && !previous.welcome_menu_sent) await showMenu();
-      else if (result?.contact) await sendContact(previous.option, result.message);
+      else if (result?.contact) await sendContact(previous.option, { intro: result.message });
       else if (result) await respond(result.message, false);
       return;
     }
@@ -643,6 +669,12 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     await startInstitution(6);
     return;
   }
+  if (option === 3 || (awaitingJobSector && !selection && option === null && !wantsMenu)) {
+    db.prepare("UPDATE chats SET option = 3, status = 'natus', owner = NULL, reminder = 0, alert = 0, step = ? WHERE id = ?")
+      .run(jobSectorStep, id);
+    await respond(jobSectorPrompt, false, null, jobSectorList);
+    return;
+  }
   if (schoolSelection || option === 1 || stayingInSchool) {
     const step = schoolSelection || requestedChoice === '1' ? 0 : schoolStep;
     const result = await schoolUniform({ step, body, request, location, profilePrompt: replies.schoolProfile });
@@ -797,6 +829,7 @@ async function webhook(req, res, path) {
         const body = listReply?.id || buttonReply?.id || messageText || `[${message.type || 'Anexo'}]`;
         let selection = null;
         if (menuRows.some(row => row.id === listReply?.id)) selection = 'menu';
+        else if (jobSectors.some(row => row.id === listReply?.id)) selection = 'job-sector';
         else if (isSchoolBuyerChoice(buttonReply?.id)) selection = 'school';
         else if (isSchoolIdentityChoice(buttonReply?.id)) selection = 'school-cnpj';
         else if (isCustomMinimumChoice(buttonReply?.id)) selection = 'custom-minimum';
