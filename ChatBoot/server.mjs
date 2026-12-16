@@ -171,7 +171,7 @@ const jobSectors = [
   { id: 'jobs-corte', title: '✂️ Corte' },
   { id: 'jobs-bordado', title: '🪡 Bordado' },
   { id: 'jobs-costura', title: '🧵 Costura' },
-  { id: 'jobs-outro', title: 'Outro' },
+  { id: 'jobs-outro', title: 'Nenhuma' },
 ];
 const jobSectorList = { button: 'Escolha um setor', sections: [{ rows: jobSectors }] };
 const jobSectorPrompt = 'Em qual área você tem experiência profissional?';
@@ -474,7 +474,8 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   const wantsMenu = /^(?:menu|(?:quero )?voltar (?:ao|pro|para o) menu)$/.test(request);
   const awaitingJobSector = previous?.option === 3 && previous.step === jobSectorStep && previous.status === 'natus';
   if (selection === 'job-sector' && !awaitingJobSector) return;
-  const jobSector = awaitingJobSector && jobSectors.find(({ id }) => id === (selection ? body : 'jobs-' + request));
+  const jobSectorChoice = selection ? body : 'jobs-' + (request === 'nenhuma' ? 'outro' : request);
+  const jobSector = awaitingJobSector && jobSectors.find(({ id }) => id === jobSectorChoice);
   if (jobSector) {
     db.prepare("UPDATE chats SET status = 'resolvido', step = 0 WHERE id = ?").run(id);
     const sector = jobSector.id.slice('jobs-'.length);
