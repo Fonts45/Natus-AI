@@ -483,7 +483,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       await sendContact(3);
       return;
     }
-    const note = `Olá! Tenho experiência em ${sector}. Vou enviar meu currículo em seguida.`;
+    const note = `Olá! Tenho experiência em ${sector}. Vou enviar meu currículo.`;
     await sendContact(3, {
       link: { title: 'Falar com o RH', url: `https://wa.me/${contactCards[3].number}?text=${encodeURIComponent(note)}` },
     });
