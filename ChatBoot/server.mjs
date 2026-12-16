@@ -176,6 +176,7 @@ const jobSectors = [
 const jobSectorList = { button: 'Escolha um setor', sections: [{ rows: jobSectors }] };
 const jobSectorPrompt = 'Em qual área você tem experiência profissional?';
 const teamInstitutionStep = 4;
+const teamReviewStep = 5;
 const teamInstitutionPrompt = 'Por favor, informe o *nome da instituição* e o *CNPJ* da Rede Adventista.\n\nExemplo: IPAE *73.686.370/0012-50*';
 const teamCnpjPattern = /(?<![\p{L}\p{N}])(?:[A-Z0-9]{2}\.[A-Z0-9]{3}\.[A-Z0-9]{3}\/[A-Z0-9]{4}-\d{2}|[A-Z0-9]{12}\d{2})(?![\p{L}\p{N}])/iu;
 const invoiceQuestion = 'Qual seria a *Nota Fiscal* da sua encomenda?';
@@ -423,7 +424,8 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   if (!replyAllowed || resumeCommand(body)) return;
   if (previous?.manual_pause || previous?.status === 'humano' || at < (previous?.operator_at ?? 0)) return;
   const queuedForTeam = previous?.status === 'pendente' &&
-    (previous.option === 5 || (previous.option === 4 && previous.step === trackingStep.escalated));
+    (previous.option === 5 || (previous.option === 4 && previous.step === trackingStep.escalated) ||
+      (previous.option === 6 && previous.step === teamReviewStep));
   if (queuedForTeam && (!selection || now() - at > 120000)) return;
   if (!demo) {
     if (now() - at > 120000) return;
@@ -474,6 +476,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     return respond(`${welcome}\n\n${welcomeMenuPrompt}`, false, null, true);
   };
   const wantsMenu = /^(?:menu|(?:quero )?voltar (?:ao|pro|para o) menu)$/.test(request);
+  const wantsAgent = /\b(?:outros assuntos|atendente|atendimento humano|falar com (?:uma pessoa|alguem))\b/.test(request);
   const awaitingJobSector = previous?.option === 3 && previous.step === jobSectorStep && previous.status === 'natus';
   if (selection === 'job-sector' && !awaitingJobSector) return;
   const jobSectorChoice = selection ? body : 'jobs-' + (request === 'nenhuma' ? 'outro' : request);
@@ -511,22 +514,39 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   } else if (selection === 'school-cnpj') return;
 
   const collectingTeamInstitution = previous?.option === 6 && previous.step === teamInstitutionStep && previous.status === 'natus';
-  if (collectingTeamInstitution && !selection && !wantsMenu) {
+  if (collectingTeamInstitution && !selection && !wantsMenu && !wantsAgent) {
     const cnpj = teamCnpjPattern.exec(body)?.[0] ?? previous.team_cnpj;
     const nameInput = body.replace(teamCnpjPattern, ' ')
       .replace(/\b(?:o\s+)?CNPJ(?:\s+é(?=\s|$))?|\b(?:nome da instituição|instituição|nome)\s*:/giu, ' ')
       .replace(/^[\s*:;,/-]+|[\s*:;,/-]+$/g, '');
     const institution = request && /\p{L}/u.test(nameInput) && !/^(?:ok|obrigad[oa]|segue)$/i.test(nameInput)
       ? nameInput.slice(0, 180) : previous.team_institution;
-    db.prepare('UPDATE chats SET team_institution = ?, team_cnpj = ? WHERE id = ?').run(institution, cnpj, id);
-    if (institution && cnpj) {
-      await sendContact(6);
-      db.prepare("UPDATE chats SET status = 'resolvido', step = 0, team_institution = NULL, team_cnpj = NULL WHERE id = ?").run(id);
-    } else {
+    if (!institution || !cnpj) {
+      db.prepare('UPDATE chats SET team_institution = ?, team_cnpj = ? WHERE id = ?').run(institution, cnpj, id);
       const prompt = institution ? 'Qual é o *CNPJ* da instituição da Rede Adventista?' :
         cnpj ? 'Qual é o *nome da instituição* da Rede Adventista?' : teamInstitutionPrompt;
       await respond(prompt, false);
+      return;
     }
+    const match = schoolIdentity.checkTeamInstitution(institution, cnpj);
+    if (match === 'confirmado') {
+      await sendContact(6);
+      db.prepare("UPDATE chats SET status = 'resolvido', step = 0, team_institution = NULL, team_cnpj = NULL WHERE id = ?").run(id);
+      return;
+    }
+    if (match === 'nao-confirmado') {
+      db.prepare(`
+        UPDATE chats SET status = 'pendente', owner = NULL, alert = 1, step = ?,
+          team_institution = NULL, team_cnpj = NULL WHERE id = ?
+      `).run(teamReviewStep, id);
+      await respond('Ainda não conseguimos confirmar o vínculo entre a instituição e o CNPJ informado. Vou encaminhar os dados para nossa equipe conferir. Por favor, aguarde.', false);
+      return;
+    }
+    db.prepare('UPDATE chats SET team_institution = ?, team_cnpj = NULL WHERE id = ?')
+      .run(match === 'invalido' ? institution : null, id);
+    await respond(match === 'invalido'
+      ? 'Confira o *CNPJ* da instituição e envie o número novamente, por favor.'
+      : 'O nome da instituição e o CNPJ informado não correspondem no cadastro. Confira os dois dados e envie novamente, por favor.', false);
     return;
   }
   if (collectingTeamInstitution) db.prepare('UPDATE chats SET team_institution = NULL, team_cnpj = NULL WHERE id = ?').run(id);
@@ -570,7 +590,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   }
   const customizationStep = previous?.option === 2 && previous.status === 'natus' ? previous.step : 0;
   const menuChoice = selection === 'menu' || (!customizationStep && !awaitingTrackingCnpj) ? requestedChoice : '';
-  if (menuChoice === '5' || /\b(?:outros assuntos|atendente|atendimento humano|falar com (?:uma pessoa|alguem))\b/.test(request)) {
+  if (menuChoice === '5' || wantsAgent) {
     db.prepare("UPDATE chats SET option = 5, status = 'pendente', owner = NULL, reminder = 0, alert = 1, step = 0 WHERE id = ?").run(id);
     await respond(replies.other, false);
     return;

@@ -74,7 +74,7 @@ Em **Configurações → Instituições autorizadas**, cadastre o CNPJ completo,
 
 O formulário chega pelo WhatsApp em **Uniformes Escolares → Instituição da Rede** e fica disponível por 30 minutos. O servidor consulta a BrasilAPI, confere o CNPJ inteiro no cadastro de instituições e encaminha para o contato de Uniforme Escolar após a confirmação. A equipe comercial verifica a representação institucional antes de fornecer informações restritas.
 
-Em **Uniforme da Equipe**, o Natus pede o nome e o CNPJ da instituição na própria conversa. Com os dois dados, envia o contato do setor.
+Em **Uniforme da Equipe**, o Natus pede o nome e o CNPJ na própria conversa. O contato do setor é enviado quando o par corresponde a uma instituição previamente cadastrada e aprovada ou verificada em fonte oficial. O IPAE é reconhecido pelo CNPJ da filial informado no Diário Oficial do RJ. Cadastros sem vínculo confirmado seguem para a equipe.
 
 O Render usa o próprio endereço em `RENDER_EXTERNAL_URL`. Para outro domínio ou outra hospedagem, configure `NATUS_PUBLIC_URL` com o endereço HTTPS do Natus. A BrasilAPI dispensa chave. O cadastro aprovado fica no SQLite do Natus. Configure `NATUS_DATA_DIR` em armazenamento persistente para manter a base entre reinícios.
 

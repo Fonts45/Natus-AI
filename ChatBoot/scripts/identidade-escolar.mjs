@@ -17,6 +17,14 @@ const cadastralStatuses = [1, 2, 3, 4, 8];
 const safeText = (value, size = 180) => typeof value === 'string'
   ? value.replace(/[\u0000-\u001f\u007f*_~`]/g, ' ').trim().slice(0, size) : '';
 const normalized = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const institutionName = value => normalized(value).replace(/[^a-z0-9]+/g, ' ').trim();
+// O Diário Oficial do RJ de 05/10/2026, p. 19, relaciona a filial ao colégio e ao nome anterior.
+const knownTeamInstitutions = new Map([
+  ['73686370001250', [
+    'IPAE', 'Instituto Petropolitano Adventista de Ensino', 'Colégio Adventista de Petrópolis',
+    'Colégio Adventista de Petrópolis/RJ Campus Residencial',
+  ]],
+]);
 const digest = token => createHash('sha256').update(token).digest('hex');
 
 async function cadastralLookup(cnpj) {
@@ -106,6 +114,17 @@ export function createSchoolIdentity(db) {
     },
     approved(cnpj) {
       return institution(cnpj)?.status === 'aprovado';
+    },
+    checkTeamInstitution(name, input) {
+      const cnpj = validCnpj(input);
+      if (!cnpj) return 'invalido';
+      const registered = institution(cnpj);
+      const knownNames = knownTeamInstitutions.get(cnpj);
+      if (registered ? registered.status !== 'aprovado' : !knownNames) return 'nao-confirmado';
+      const submittedName = institutionName(name);
+      const names = [registered?.institution, registered?.maintainer, ...(knownNames ?? [])];
+      if (submittedName && names.some(value => value && institutionName(value) === submittedName)) return 'confirmado';
+      return 'divergente';
     },
     async verify(chat, input) {
       const cnpj = validCnpj(input);

@@ -68,3 +68,23 @@ test('consulta cadastro ativo e só confirma CNPJ integral aprovado', async t =>
   identity.close('chat');
   assert.equal(identity.chatFor(token), undefined);
 });
+
+test('confere o nome da instituição com o CNPJ completo no atendimento de Uniforme da Equipe', t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const identity = createSchoolIdentity(db);
+  assert.equal(identity.checkTeamInstitution('IPAE', '73.686.370/0012-50'), 'confirmado');
+  assert.equal(identity.checkTeamInstitution('Instituto Petropolitano Adventista de Ensino', '73686370001250'), 'confirmado');
+  assert.equal(identity.checkTeamInstitution('Colégio Adventista de outra cidade', '73686370001250'), 'divergente');
+  assert.equal(identity.checkTeamInstitution('IPAE', '73.686.370/0013-31'), 'nao-confirmado');
+  assert.equal(identity.checkTeamInstitution('IPAE', '73.686.370/0012-51'), 'invalido');
+
+  const record = { cnpj: numeric, institution: 'Colégio de teste', maintainer: 'Mantenedora de teste',
+    city: 'São Paulo', uf: 'SP', status: 'aprovado' };
+  identity.save(record, 'Equipe de teste');
+  assert.equal(identity.checkTeamInstitution('  COLEGIO de TESTE ', numeric), 'confirmado');
+  assert.equal(identity.checkTeamInstitution('Mantenedora de teste', numeric), 'confirmado');
+  assert.equal(identity.checkTeamInstitution('IPAE', numeric), 'divergente');
+  identity.save({ ...record, cnpj: '73686370001250', status: 'revogado' }, 'Equipe de teste');
+  assert.equal(identity.checkTeamInstitution('IPAE', '73686370001250'), 'nao-confirmado');
+});
