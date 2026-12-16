@@ -567,13 +567,18 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       console.error(`Falha na leitura de rastreamento${error.code ? ` (${error.code})` : ''}.`);
     }
     if (!demo && now() - at > 120000) return;
-    if (result == null) {
+    if (result === null) {
+      db.prepare(`
+        UPDATE chats SET status = 'pendente', owner = NULL, reminder = 0, alert = 1, step = ?, tracking_invoice = ?,
+          tracking_carrier = NULL, tracking_cnpj = NULL, tracking_queued_at = ? WHERE id = ?
+      `).run(trackingStep.escalated, invoice, now(), id);
+      await respond('A nota fiscal *' + suppliedInvoice + '* não foi localizada na nossa base de rastreamento. Aguarde um momento para que nossa equipe de atendimento entre em contato.', false);
+      return;
+    }
+    if (result === undefined) {
       db.prepare("UPDATE chats SET status = 'natus', step = ?, alert = 0, tracking_invoice = NULL WHERE id = ?")
         .run(trackingStep.invoice, id);
-      const message = result === null
-        ? 'A nota fiscal *' + suppliedInvoice + '* não foi localizada na nossa base de rastreamento. Confira o número na nota e envie novamente, por favor.'
-        : 'Não foi possível consultar o rastreamento neste momento. Por favor, tente novamente mais tarde.';
-      await respond(message, false);
+      await respond('Não foi possível consultar o rastreamento neste momento. Por favor, tente novamente mais tarde.', false);
       return;
     }
     const followUp = result.needsAgent ? {
