@@ -177,12 +177,13 @@ const contactCards = {
   3: { name: 'Natu Vale – Departamento Pessoal', number: '5524993956947', intro: 'Envie o seu currículo para esse número:' },
   6: { name: 'Natu Vale – Uniforme da Equipe', number: '5524992823430', intro: 'Estou encaminhando o número responsável por essa área:' },
 };
+const previousOtherReply = 'Recebi sua mensagem. Vou encaminhá-la à equipe de atendimento. Por favor, aguarde.';
 const routes = {
   1: schoolProfilePrompt,
   2: customQuantityPrompt,
   3: 'Entre em contato com o Departamento Pessoal pelo WhatsApp +55 24 99395-6947. Informe a área ou função de interesse, suas habilidades e experiências. Envie seu currículo junto com a mensagem.\nhttps://wa.me/5524993956947',
   4: invoiceQuestion,
-  5: 'Recebi sua mensagem. Vou encaminhá-la à equipe de atendimento. Por favor, aguarde.',
+  5: 'Irei encaminhar sua mensagem à equipe de atendimento. Comente o que desejar, e logo iremos responde-lo.',
 };
 const defaultReplies = {
   schoolProfile: schoolProfilePrompt,
@@ -208,6 +209,8 @@ const readAutomation = () => {
   if (!stored) return { manual: routes, replies: defaultReplies, minimum: defaultCustomMinimum, enabled: true, knowledge: defaultKnowledge };
   const automation = JSON.parse(stored.config);
   if (/\bcnpj\b/i.test(automation.manual?.[4] ?? '')) automation.manual[4] = trackingPrompt;
+  if (automation.manual?.[5] === previousOtherReply) automation.manual[5] = routes[5];
+  if (automation.replies?.other === previousOtherReply) automation.replies.other = defaultReplies.other;
   return {
     ...automation,
     replies: { ...defaultReplies, ...automation.replies },
