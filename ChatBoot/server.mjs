@@ -86,9 +86,26 @@ if (!db.prepare("SELECT 1 FROM pragma_table_info('chats') WHERE name = 'tracking
 const chatColumns = new Set(db.prepare("SELECT name FROM pragma_table_info('chats')").all().map(row => row.name));
 for (const [column, type] of Object.entries({
   tracking_carrier: 'TEXT', tracking_cnpj: 'TEXT', tracking_queued_at: 'INTEGER', custom_minimum_offer: 'INTEGER',
-  sabbath_notice: 'TEXT',
+  sabbath_notice: 'TEXT', automation_opt_in: 'INTEGER NOT NULL DEFAULT 0',
+  operator_at: 'INTEGER NOT NULL DEFAULT 0',
 })) {
   if (!chatColumns.has(column)) db.exec('ALTER TABLE chats ADD COLUMN ' + column + ' ' + type);
+}
+const welcomeMenuPrompt = 'Para iniciarmos seu atendimento, selecione uma das opções abaixo:';
+if (!chatColumns.has('welcome_menu_sent')) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.exec('ALTER TABLE chats ADD COLUMN welcome_menu_sent INTEGER NOT NULL DEFAULT 0');
+    db.prepare(`
+      UPDATE chats SET welcome_menu_sent = 1 WHERE EXISTS (
+        SELECT 1 FROM messages WHERE chat = chats.id AND actor = 'Natus' AND instr(body, ?) > 0
+      )
+    `).run(welcomeMenuPrompt);
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
 }
 
 const admin = Array.isArray(adminConfig) ? adminConfig[0] : adminConfig;
@@ -236,8 +253,10 @@ function sabbathAt(at) {
 }
 
 async function send(id, body, actor = 'Natus', buttons = false, contact = null, list = false, sabbathNotice = null) {
+  if (!demo && actor === 'Natus' && sabbathAt(now()) !== sabbathNotice) return false;
+  // Reserve the menu before sending, since a timeout can occur after WhatsApp accepts it.
+  if (list && !db.prepare('UPDATE chats SET welcome_menu_sent = 1 WHERE id = ? AND welcome_menu_sent = 0').run(id).changes) return true;
   if (!demo) {
-    if (actor === 'Natus' && sabbathAt(now()) !== sabbathNotice) return false;
     const payload = contact
       ? { type: 'contacts', contacts: [{
           name: { formatted_name: contact.name, first_name: contact.name },
@@ -272,10 +291,21 @@ async function sendSabbathNotice(id) {
 }
 
 const resumeCommand = body => /^natus$/i.test(body.trim());
-const resumeChatbot = id => db.prepare(`
+const resumeChatbot = (id, operatorAt = null) => db.prepare(`
   UPDATE chats SET status = 'natus', manual_pause = 0, option = NULL, owner = NULL, reminder = 0, alert = 0, step = 0,
+    automation_opt_in = CASE WHEN ? IS NULL THEN automation_opt_in ELSE 1 END, operator_at = COALESCE(?, operator_at),
     tracking_invoice = NULL, tracking_carrier = NULL, tracking_cnpj = NULL, tracking_queued_at = NULL, custom_minimum_offer = NULL WHERE id = ?
-`).run(id);
+`).run(operatorAt, operatorAt, id);
+const isNatuContact = name => /(?:^|[^\p{L}\p{N}])natu(?:vale)?(?=$|[^\p{L}\p{N}])/iu.test(name || '');
+
+function protectContact(id) {
+  db.prepare(`
+    UPDATE chats SET manual_pause = 1,
+      status = CASE WHEN status = 'resolvido' THEN status ELSE 'humano' END,
+      owner = CASE WHEN status = 'resolvido' THEN owner ELSE COALESCE(owner, 'WhatsApp Business') END
+    WHERE id = ? AND automation_opt_in = 0 AND manual_pause = 0
+  `).run(id);
+}
 const openingGreeting = /^(?:(?:oi|oie|ola|opa|e ai|bom dia|boa tarde|boa noite|tudo bem|tudo bom|como vai|como esta|como voce esta)(?: |$))+/;
 const saoPauloHour = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hourCycle: 'h23' });
 
@@ -301,30 +331,44 @@ async function showTyping(messageId) {
   }
 }
 
-async function incoming(id, body, manual = false, profileName = null, at = now(), messageId = null, selection = null, location = null) {
+async function incoming(id, body, manual = false, profileName = null, at = now(), replyAllowed = true, messageId = null, selection = null, location = null) {
   let previous = get(id);
   const firstContact = !manual && !db.prepare("SELECT 1 FROM messages WHERE chat = ? AND actor = 'Cliente' LIMIT 1").get(id);
   db.prepare(`
     INSERT INTO chats (id, activity, profile_name) VALUES (?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET activity = excluded.activity,
-      profile_name = COALESCE(excluded.profile_name, chats.profile_name)
-  `).run(id, now(), profileName);
+    ON CONFLICT(id) DO UPDATE SET activity = MAX(chats.activity, excluded.activity),
+      profile_name = CASE WHEN ? THEN COALESCE(excluded.profile_name, chats.profile_name)
+        ELSE COALESCE(chats.profile_name, excluded.profile_name) END
+  `).run(id, replyAllowed ? now() : at, profileName, Number(replyAllowed));
   record(id, manual ? 'WhatsApp Business' : 'Cliente', body, at);
   if (manual) {
-    if (resumeCommand(body)) resumeChatbot(id);
-    else db.prepare("UPDATE chats SET status = 'humano', manual_pause = 1, owner = COALESCE(owner, 'WhatsApp Business') WHERE id = ?").run(id);
+    if (at < (previous?.operator_at ?? 0)) return;
+    if (resumeCommand(body)) {
+      if (demo || now() - at <= 120000) resumeChatbot(id, at);
+    } else {
+      db.prepare(`
+        UPDATE chats SET status = 'humano', manual_pause = 1, automation_opt_in = 0,
+          operator_at = ?, owner = COALESCE(owner, 'WhatsApp Business') WHERE id = ?
+      `).run(at, id);
+    }
     return;
   }
+  const savedContact = db.prepare('SELECT name FROM whatsapp_saved_contacts WHERE id = ? AND name IS NOT NULL').get(id);
+  if (!previous?.automation_opt_in && (savedContact || isNatuContact(profileName) || isNatuContact(previous?.profile_name))) {
+    protectContact(id);
+    return;
+  }
+  if (!replyAllowed || resumeCommand(body)) return;
+  if (previous?.manual_pause || previous?.status === 'humano' || at < (previous?.operator_at ?? 0)) return;
   const queuedForTeam = previous?.status === 'pendente' &&
     (previous.option === 5 || (previous.option === 4 && previous.step === trackingStep.escalated));
-  const humanHandling = previous?.manual_pause || previous?.status === 'humano' || queuedForTeam;
-  if (humanHandling && (!selection || now() - at > 120000)) return;
+  if (queuedForTeam && (!selection || now() - at > 120000)) return;
   if (!demo) {
     if (now() - at > 120000) return;
     if (sabbathAt(now())) return sendSabbathNotice(id);
     if (sabbathAt(at)) return;
   }
-  if (humanHandling) {
+  if (queuedForTeam) {
     resumeChatbot(id);
     previous = get(id);
   }
@@ -364,11 +408,11 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     return respond(card.name + ' · +' + card.number, false, { ...card, intro: replies[contactReply[option]] });
   };
   const showMenu = () => {
-    const saved = db.prepare('SELECT name FROM whatsapp_saved_contacts WHERE id = ?').get(id)?.name;
-    const name = (saved || profileName || previous?.profile_name || '').replace(/[*_~\x60]/g, '').trim();
+    if (previous?.welcome_menu_sent) return;
+    const name = (savedContact?.name || profileName || previous?.profile_name || '').replace(/[*_~\x60]/g, '').trim();
     const address = salutation || 'Olá';
     const welcome = name ? `${address}, *${name}*!` : `${address}!`;
-    return respond(`${welcome}\n\nPara iniciarmos seu atendimento, selecione uma das opções abaixo:`, false, null, true);
+    return respond(`${welcome}\n\n${welcomeMenuPrompt}`, false, null, true);
   };
 
   const closing = /^(?:(?:nao|oi|ola|bom dia|boa tarde|boa noite|ok|certo|beleza|entendi|perfeito|ta bom|tudo certo) )*(?:(?:muito )?obrigad[oa]|valeu|agradeco|gratidao)(?: (?:mesmo|pela ajuda|pelo atendimento|pelo retorno|pelas informacoes|por tudo|bom dia|boa tarde|boa noite))*$/;
@@ -415,17 +459,6 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     db.prepare("UPDATE chats SET option = 5, status = 'pendente', owner = NULL, reminder = 0, alert = 1, step = 0 WHERE id = ?").run(id);
     await respond(replies.other, false);
     return;
-  }
-  if (demo && previous?.reminder === 1 && previous.status !== 'resolvido') {
-    if (choice === 'sim' || choice === 'não' || choice === 'nao') {
-      if (choice === 'sim') {
-        await respond('Obrigado pelo retorno! Seu atendimento foi encerrado.');
-        db.prepare("UPDATE chats SET status = 'resolvido', reminder = 2, alert = 0 WHERE id = ?").run(id);
-      } else {
-        db.prepare('UPDATE chats SET reminder = 2, alert = 1 WHERE id = ?').run(id);
-      }
-      return;
-    }
   }
   const schoolStep = previous?.option === 1 && previous.status === 'natus' ? previous.step : 0;
   const mentionsInvoice = /\b(?:nf|nota fiscal)\b/.test(request);
@@ -568,26 +601,12 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   await showMenu();
 }
 
-// Serialize incoming messages, operator actions and reminders while updating a conversation.
+// Serialize incoming messages and operator actions while updating a conversation.
 let pending = Promise.resolve();
 function serial(action) {
   const result = pending.then(action);
   pending = result.catch(() => {});
   return result;
-}
-
-async function reminders() {
-  if (!demo) return;
-  const due = db.prepare("SELECT id FROM chats WHERE option = 4 AND status IN ('pendente', 'humano') AND reminder = 0 AND activity <= ?")
-    .all(now() - 20 * 60 * 1000);
-  for (const { id } of due) {
-    try {
-      await send(id, 'Sua solicitação já foi resolvida?', 'Natus', true);
-      db.prepare('UPDATE chats SET reminder = 1 WHERE id = ?').run(id);
-    } catch (error) {
-      console.error(error.message);
-    }
-  }
 }
 
 if (demo) {
@@ -648,7 +667,8 @@ function syncSavedContacts(states) {
     const changedAt = Number(timestamp);
     if (!Number.isSafeInteger(changedAt) || changedAt <= 0) continue;
     const name = state.action === 'remove' ? null : contactName(state.contact?.full_name) || contactName(state.contact?.first_name);
-    if (name !== '') save.run(digits(phone), name, changedAt);
+    const id = digits(phone);
+    if (save.run(id, name, changedAt).changes && state.action === 'add') protectContact(id);
   }
 }
 
@@ -660,48 +680,52 @@ async function webhook(req, res, path) {
   const signature = 'sha256=' + createHmac('sha256', env.META_APP_SECRET).update(raw).digest('hex');
   if (!sameSecret(req.headers['x-hub-signature-256'] || '', signature)) fail(403, 'Assinatura inválida.');
   const event = JSON.parse(raw);
+  const changes = (event.entry || []).flatMap(entry => entry.changes || []).filter(({ value }) => {
+    const metadata = value?.metadata;
+    return String(metadata?.phone_number_id) === phoneId &&
+      (!metadata.display_phone_number || digits(metadata.display_phone_number) === digits(officialNumber));
+  });
   await serial(async () => {
-    for (const entry of event.entry || []) {
-      for (const change of entry.changes || []) {
-        const metadata = change.value?.metadata;
-        if (String(metadata?.phone_number_id) !== phoneId) continue;
-        if (metadata.display_phone_number && digits(metadata.display_phone_number) !== digits(officialNumber)) continue;
-        if (change.field === 'smb_app_state_sync') {
-          syncSavedContacts(change.value.state_sync);
-          continue;
+    // Contact updates and operator messages take priority over replies in the same delivery.
+    for (const { field, value } of changes) {
+      if (field === 'smb_app_state_sync') syncSavedContacts(value.state_sync);
+    }
+    const echoes = changes.filter(change => change.field === 'smb_message_echoes');
+    const inbound = changes.filter(change => change.field === 'messages');
+    for (const { field, value } of [...echoes, ...inbound]) {
+      const manual = field === 'smb_message_echoes';
+      const profiles = new Map();
+      if (!manual && Array.isArray(value.contacts)) {
+        for (const contact of value.contacts) {
+          if (typeof contact?.wa_id !== 'string') continue;
+          const name = contactName(contact.profile?.name);
+          if (name) profiles.set(digits(contact.wa_id), name);
         }
-        const manual = change.field === 'smb_message_echoes';
-        if (!manual && change.field !== 'messages') continue;
-        const profiles = new Map();
-        if (!manual && Array.isArray(change.value.contacts)) {
-          for (const contact of change.value.contacts) {
-            if (typeof contact?.wa_id !== 'string') continue;
-            const name = contactName(contact.profile?.name);
-            if (name) profiles.set(contact.wa_id, name);
-          }
-        }
-        for (const message of (manual ? change.value.message_echoes : change.value.messages) || []) {
-          const id = manual ? message.to : message.from;
-          if (typeof message.id !== 'string' || !message.id || !/^\d{7,20}$/.test(id)) continue;
-          if (!manual && (id === digits(officialNumber) || ['reaction', 'system', 'unsupported'].includes(message.type))) continue;
-          const interactive = message.type === 'interactive' ? message.interactive : null;
-          const listReply = interactive?.type === 'list_reply' ? interactive.list_reply : null;
-          const buttonReply = interactive?.type === 'button_reply' ? interactive.button_reply : null;
-          const body = listReply?.id || buttonReply?.id || message.text?.body || `[${message.type || 'Anexo'}]`;
-          let selection = null;
-          if (menuRows.some(row => row.id === listReply?.id)) selection = 'menu';
-          else if (isSchoolBuyerChoice(buttonReply?.id)) selection = 'school';
-          else if (isCustomMinimumChoice(buttonReply?.id)) selection = 'custom-minimum';
-          else if (trackingVotePattern.test(buttonReply?.id ?? '')) selection = 'tracking-feedback';
-          const location = message.type === 'location' ? message.location : null;
-          const timestamp = Number(message.timestamp) * 1000;
-          const receivedAt = now();
-          if (!manual && (!Number.isSafeInteger(timestamp) || timestamp < receivedAt - 120000 || timestamp > receivedAt + 300000)) continue;
-          const at = Number.isSafeInteger(timestamp) && timestamp > 0 && timestamp <= receivedAt + 300000 ? timestamp : receivedAt;
-          // A retried webhook must not trigger another outbound reply, even after a send error.
-          if (!db.prepare('INSERT OR IGNORE INTO received VALUES (?)').run(message.id).changes) continue;
-          await incoming(id, body, manual, profiles.get(id) || null, at, message.id, selection, location);
-        }
+      }
+      for (const message of (manual ? value.message_echoes : value.messages) || []) {
+        const address = manual ? message.to : message.from;
+        if (typeof message.id !== 'string' || !message.id || !/^\+?\d{7,20}$/.test(address)) continue;
+        const id = digits(address);
+        if (!manual && (id === digits(officialNumber) || ['reaction', 'system', 'unsupported'].includes(message.type))) continue;
+        const interactive = message.type === 'interactive' ? message.interactive : null;
+        const listReply = interactive?.type === 'list_reply' ? interactive.list_reply : null;
+        const buttonReply = interactive?.type === 'button_reply' ? interactive.button_reply : null;
+        const messageText = typeof message.text?.body === 'string' ? message.text.body : '';
+        const body = listReply?.id || buttonReply?.id || messageText || `[${message.type || 'Anexo'}]`;
+        let selection = null;
+        if (menuRows.some(row => row.id === listReply?.id)) selection = 'menu';
+        else if (isSchoolBuyerChoice(buttonReply?.id)) selection = 'school';
+        else if (isCustomMinimumChoice(buttonReply?.id)) selection = 'custom-minimum';
+        else if (trackingVotePattern.test(buttonReply?.id ?? '')) selection = 'tracking-feedback';
+        const location = message.type === 'location' ? message.location : null;
+        const at = Number(message.timestamp) * 1000;
+        const receivedAt = now();
+        if (!Number.isSafeInteger(at) || at <= 0 || at > receivedAt + 300000) continue;
+        // A retried webhook must not trigger another outbound reply, even after a send error.
+        if (!db.prepare('INSERT OR IGNORE INTO received VALUES (?)').run(message.id).changes) continue;
+        const canReply = at >= receivedAt - 120000 &&
+          ((message.type === 'text' && Boolean(messageText.trim())) || Boolean(selection || location));
+        await incoming(id, body, manual, profiles.get(id) || null, at, canReply, message.id, selection, location);
       }
     }
   });
@@ -820,7 +844,7 @@ createServer(async (req, res) => {
       return reply(res, 200, {
         name: session.name, demo, officialNumber, canConfigure: session.name === admin.email,
         chats: db.prepare(`
-          SELECT c.id, saved.name AS savedName, COALESCE(saved.name, c.profile_name, c.id) AS displayName,
+          SELECT c.id, NULLIF(saved.name, '') AS savedName, COALESCE(NULLIF(saved.name, ''), c.profile_name, c.id) AS displayName,
             c.status, c.owner, c.option, c.activity, c.alert,
             latest.body AS preview, latest.at AS last_at,
             (SELECT COUNT(*) FROM messages m WHERE m.chat = c.id AND m.actor = 'Cliente'
@@ -869,12 +893,15 @@ createServer(async (req, res) => {
       }
       if (action === 'demo-reminder' && demo) {
         db.prepare('UPDATE chats SET activity = ? WHERE id = ?').run(now() - 20 * 60 * 1000, id);
-        await reminders();
         return;
       }
       if (chat.status === 'humano' && chat.owner !== session.name && chat.owner !== 'WhatsApp Business') fail(409, 'Outro atendente assumiu esta conversa.');
       if (action === 'claim') {
-        db.prepare("UPDATE chats SET status = 'humano', manual_pause = 1, owner = ?, activity = ?, alert = 0 WHERE id = ?").run(session.name, now(), id);
+        const at = now();
+        db.prepare(`
+          UPDATE chats SET status = 'humano', manual_pause = 1, automation_opt_in = 0,
+            owner = ?, activity = ?, operator_at = ?, alert = 0 WHERE id = ?
+        `).run(session.name, at, Math.floor(at / 1000) * 1000, id);
       } else if (action === 'release' && chat.status === 'humano') {
         fail(409, 'Para devolver ao chatbot, escreva “Natus”.');
       } else if (action === 'resolve') {
@@ -885,7 +912,7 @@ createServer(async (req, res) => {
       } else if (action === 'send' && chat.status === 'humano' && chat.owner === session.name) {
         if (typeof body !== 'string' || !body.trim() || body.length > 4096) fail(400, 'Digite uma mensagem de até 4.096 caracteres.');
         if (resumeCommand(body)) {
-          resumeChatbot(id);
+          resumeChatbot(id, Math.floor(now() / 1000) * 1000);
         } else {
           await send(id, body.trim(), session.name);
           db.prepare('UPDATE chats SET activity = ?, alert = 0 WHERE id = ?').run(now(), id);
