@@ -179,6 +179,15 @@ const teamInstitutionStep = 4;
 const teamReviewStep = 5;
 const teamInstitutionPrompt = 'Por favor, informe o *nome da instituição* e o *CNPJ* da Rede Adventista.';
 const teamCnpjPattern = /(?<![\p{L}\p{N}])(?:[A-Z0-9]{2}\.[A-Z0-9]{3}\.[A-Z0-9]{3}\/[A-Z0-9]{4}-\d{2}|[A-Z0-9]{12}\d{2})(?![\p{L}\p{N}])/iu;
+function teamInstitutionFields(body) {
+  const cnpj = teamCnpjPattern.exec(body)?.[0] ?? null;
+  const name = body.replace(teamCnpjPattern, ' ')
+    .replace(/^\s*(?:corrigindo|correção|na verdade|o correto é)(?=\s|[:,.-]|$)\s*[:,.-]?\s*/iu, ' ')
+    .replace(/\b(?:o\s+)?CNPJ(?:\s+é(?=\s|$))?|\b(?:nome da instituição|instituição|nome)\s*:/giu, ' ')
+    .replace(/^[\s*:;,/-]+|[\s*:;,/-]+$/g, '');
+  const institution = /\p{L}/u.test(name) && !/^(?:ok|obrigad[oa]|segue)$/i.test(name) ? name.slice(0, 180) : null;
+  return { institution, cnpj };
+}
 const invoiceQuestion = 'Qual seria a *Nota Fiscal* da sua encomenda?';
 const trackingQuestion = 'Essa resposta respondeu sua pergunta?';
 const trackingVotePattern = /^tracking-(yes|no):(\d{1,9})$/;
@@ -423,16 +432,19 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   }
   if (!replyAllowed || resumeCommand(body)) return;
   if (previous?.manual_pause || previous?.status === 'humano' || at < (previous?.operator_at ?? 0)) return;
+  const awaitingTeamReview = previous?.status === 'pendente' && previous.option === 6 && previous.step === teamReviewStep;
   const queuedForTeam = previous?.status === 'pendente' &&
-    (previous.option === 5 || (previous.option === 4 && previous.step === trackingStep.escalated) ||
-      (previous.option === 6 && previous.step === teamReviewStep));
-  if (queuedForTeam && (!selection || now() - at > 120000)) return;
+    (previous.option === 5 || (previous.option === 4 && previous.step === trackingStep.escalated) || awaitingTeamReview);
+  const correction = awaitingTeamReview && !selection ? teamInstitutionFields(body) : null;
+  const approvedCorrection = correction?.institution && correction.cnpj &&
+    schoolIdentity.checkTeamInstitution(correction.institution, correction.cnpj) === 'confirmado';
+  if (queuedForTeam && ((!selection && !approvedCorrection) || now() - at > 120000)) return;
   if (!demo) {
     if (now() - at > 120000) return;
     if (sabbathAt(now())) return sendSabbathNotice(id);
     if (sabbathAt(at)) return;
   }
-  if (queuedForTeam) {
+  if (queuedForTeam && selection) {
     resumeChatbot(id);
     previous = get(id);
   }
@@ -462,12 +474,20 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     }
     if (!await send(id, reply, 'Natus', buttons, contact, list, null, link)) return sendSabbathNotice(id);
     if (followUp && !await send(id, followUp.text, 'Natus', followUp.buttons)) return sendSabbathNotice(id);
+    return true;
   };
   const sendContact = (option, { intro } = {}) => {
     const card = contactCards[option];
     const message = [intro, replies[contactReply[option]]].filter(Boolean).join('\n\n');
     return respond(card.name + ' · +' + card.number, false, { ...card, intro: message });
   };
+  const completeTeamInstitution = async () => {
+    if (!await sendContact(6)) return;
+    db.prepare(`
+      UPDATE chats SET status = 'resolvido', alert = 0, step = 0, team_institution = NULL, team_cnpj = NULL WHERE id = ?
+    `).run(id);
+  };
+  if (approvedCorrection) return completeTeamInstitution();
   const showMenu = () => {
     if (previous?.welcome_menu_sent) return;
     const name = (savedContact?.name || profileName || previous?.profile_name || '').replace(/[*_~\x60]/g, '').trim();
@@ -515,12 +535,9 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
 
   const collectingTeamInstitution = previous?.option === 6 && previous.step === teamInstitutionStep && previous.status === 'natus';
   if (collectingTeamInstitution && !selection && !wantsMenu && !wantsAgent) {
-    const cnpj = teamCnpjPattern.exec(body)?.[0] ?? previous.team_cnpj;
-    const nameInput = body.replace(teamCnpjPattern, ' ')
-      .replace(/\b(?:o\s+)?CNPJ(?:\s+é(?=\s|$))?|\b(?:nome da instituição|instituição|nome)\s*:/giu, ' ')
-      .replace(/^[\s*:;,/-]+|[\s*:;,/-]+$/g, '');
-    const institution = request && /\p{L}/u.test(nameInput) && !/^(?:ok|obrigad[oa]|segue)$/i.test(nameInput)
-      ? nameInput.slice(0, 180) : previous.team_institution;
+    const fields = teamInstitutionFields(body);
+    const cnpj = fields.cnpj ?? previous.team_cnpj;
+    const institution = (request ? fields.institution : null) ?? previous.team_institution;
     if (!institution || !cnpj) {
       db.prepare('UPDATE chats SET team_institution = ?, team_cnpj = ? WHERE id = ?').run(institution, cnpj, id);
       const prompt = institution ? 'Qual é o *CNPJ* da instituição da Rede Adventista?' :
@@ -529,11 +546,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       return;
     }
     const match = schoolIdentity.checkTeamInstitution(institution, cnpj);
-    if (match === 'confirmado') {
-      await sendContact(6);
-      db.prepare("UPDATE chats SET status = 'resolvido', step = 0, team_institution = NULL, team_cnpj = NULL WHERE id = ?").run(id);
-      return;
-    }
+    if (match === 'confirmado') return completeTeamInstitution();
     if (match === 'nao-confirmado') {
       db.prepare(`
         UPDATE chats SET status = 'pendente', owner = NULL, alert = 1, step = ?,
