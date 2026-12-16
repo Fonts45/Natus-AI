@@ -5,7 +5,6 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { setTimeout as wait } from 'node:timers/promises';
 import { sameSecret, verifyWebhook } from './scripts/verificar-webhook.mjs';
 import { createTracking, formatTrackingTimeline, trackingInvoice, trackingPrompt } from './scripts/rastrear-pedido.mjs';
 import { getNumericCnpj } from './scripts/cnpj.mjs';
@@ -316,22 +315,7 @@ function greetingForTime(at) {
   return 'Boa noite';
 }
 
-async function showTyping(messageId) {
-  try {
-    const response = await fetch(`${phoneEndpoint}/messages`, {
-      method: 'POST', headers: { ...metaHeaders, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messaging_product: 'whatsapp', status: 'read', message_id: messageId,
-        typing_indicator: { type: 'text' } }),
-      signal: AbortSignal.timeout(1500),
-    });
-    if (response.ok && (await response.json()).success === true) await wait(850);
-    else console.warn(`O WhatsApp não confirmou o indicador de digitação (HTTP ${response.status}).`);
-  } catch (error) {
-    console.warn(`Indicador de digitação indisponível (${error.name}).`);
-  }
-}
-
-async function incoming(id, body, manual = false, profileName = null, at = now(), replyAllowed = true, messageId = null, selection = null, location = null) {
+async function incoming(id, body, manual = false, profileName = null, at = now(), replyAllowed = true, selection = null, location = null) {
   let previous = get(id);
   const firstContact = !manual && !db.prepare("SELECT 1 FROM messages WHERE chat = ? AND actor = 'Cliente' LIMIT 1").get(id);
   db.prepare(`
@@ -388,10 +372,6 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     if (replied || (!demo && now() - at > 120000)) return;
     replied = true;
     if (!demo && sabbathAt(now())) return sendSabbathNotice(id);
-    if (!demo && messageId && now() - at < 117500) {
-      await showTyping(messageId);
-      if (now() - at > 120000) return;
-    }
     let reply = message;
     if (contact) {
       if (!await send(id, contact.intro)) return sendSabbathNotice(id);
@@ -725,7 +705,7 @@ async function webhook(req, res, path) {
         if (!db.prepare('INSERT OR IGNORE INTO received VALUES (?)').run(message.id).changes) continue;
         const canReply = at >= receivedAt - 120000 &&
           ((message.type === 'text' && Boolean(messageText.trim())) || Boolean(selection || location));
-        await incoming(id, body, manual, profiles.get(id) || null, at, canReply, message.id, selection, location);
+        await incoming(id, body, manual, profiles.get(id) || null, at, canReply, selection, location);
       }
     }
   });
