@@ -478,6 +478,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   const jobSector = awaitingJobSector && jobSectors.find(({ id }) => id === jobSectorChoice);
   if (jobSector) {
     const card = contactCards[3];
+    if (!await send(id, replies.jobsContact)) return sendSabbathNotice(id);
     if (!await send(id, card.name + ' · +' + card.number, 'Natus', false, card)) return sendSabbathNotice(id);
     db.prepare("UPDATE chats SET status = 'resolvido', step = 0 WHERE id = ?").run(id);
     return;
