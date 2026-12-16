@@ -53,11 +53,6 @@ test('consulta cadastro ativo e só confirma CNPJ integral aprovado', async t =>
   assert.equal(lookup.mock.callCount(), 4);
 
   identity.open('review');
-  identity.open('team');
-  data = fixture;
-  const team = await identity.verify('team', numeric, 6);
-  assert.equal(team.outcome, 'aprovado');
-  assert.deepEqual(team.actions, [schoolIdentityActions.teamContinue, schoolIdentityActions.menu]);
   data = { ...fixture, situacao_cadastral: 4 };
   assert.equal((await identity.verify('review', numeric)).outcome, 'irregular');
   data = { message: 'CNPJ não encontrado' };

@@ -3,16 +3,13 @@ import { formatCnpj, validCnpj } from './cnpj.mjs';
 
 export const schoolIdentityStep = 4;
 export const schoolIdentityPrompt = 'Perfeito! Para identificarmos sua instituição e oferecermos um atendimento mais personalizado, informe o CNPJ da instituição ou mantenedora responsável.';
-export const teamIdentityPrompt = 'Para continuar com Uniforme da Equipe, informe o CNPJ da instituição ou mantenedora da Rede Adventista responsável pelo pedido.';
 export const schoolIdentityActions = {
   verify: { id: 'school-cnpj-support', title: 'Solicitar verificação' },
   retry: { id: 'school-cnpj-retry', title: 'Informar outro CNPJ' },
   menu: { id: 'school-cnpj-menu', title: 'Voltar ao menu' },
   continue: { id: 'school-cnpj-continue', title: 'Uniformes escolares' },
-  teamContinue: { id: 'team-cnpj-continue', title: 'Uniforme da Equipe' },
 };
 export const isSchoolIdentityChoice = id => Object.values(schoolIdentityActions).some(action => action.id === id);
-export const institutionContinueAction = option => option === 6 ? schoolIdentityActions.teamContinue : schoolIdentityActions.continue;
 const fallbackActions = [schoolIdentityActions.verify, schoolIdentityActions.retry, schoolIdentityActions.menu];
 const retryActions = [schoolIdentityActions.retry];
 const statuses = ['pendente', 'aprovado', 'revogado'];
@@ -110,7 +107,7 @@ export function createSchoolIdentity(db) {
     approved(cnpj) {
       return institution(cnpj)?.status === 'aprovado';
     },
-    async verify(chat, input, option = 1) {
+    async verify(chat, input) {
       const cnpj = validCnpj(input);
       let indication = false;
       const saveResult = (outcome, message, actions) => {
@@ -146,7 +143,7 @@ export function createSchoolIdentity(db) {
           '*Situação cadastral:* Ativa',
           '*Vínculo institucional:* Rede Adventista confirmada.',
           'Agora podemos continuar seu atendimento. Como podemos ajudar?',
-        ].join('\n\n'), [institutionContinueAction(option), schoolIdentityActions.menu]);
+        ].join('\n\n'), [schoolIdentityActions.continue, schoolIdentityActions.menu]);
       }
       return saveResult('nao-confirmado', [
         'Identificamos o cadastro da sua instituição!',
