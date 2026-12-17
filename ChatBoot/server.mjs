@@ -286,7 +286,7 @@ function sabbathAt(at) {
   return null;
 }
 
-async function send(id, body, actor = 'Natus', buttons = false, contact = null, list = false, sabbathNotice = null, link = null) {
+async function send(id, body, actor = 'Natus', buttons = false, contact = null, list = false, sabbathNotice = null) {
   if (!demo && actor === 'Natus' && sabbathAt(now()) !== sabbathNotice) return false;
   // Reserve the menu before sending, since a timeout can occur after WhatsApp accepts it.
   if (list === true && !db.prepare('UPDATE chats SET welcome_menu_sent = 1 WHERE id = ? AND welcome_menu_sent = 0').run(id).changes) return true;
@@ -296,10 +296,6 @@ async function send(id, body, actor = 'Natus', buttons = false, contact = null, 
           name: { formatted_name: contact.name, first_name: contact.name },
           phones: [{ phone: `+${contact.number}`, wa_id: contact.number, type: 'WORK' }],
         }] }
-      : link
-        ? { type: 'interactive', interactive: { type: 'cta_url', body: { text: body }, action: {
-            name: 'cta_url', parameters: { display_text: link.title, url: link.url },
-          } } }
       : list
         ? { type: 'interactive', interactive: { type: 'list', body: { text: body }, action: list === true ? {
             button: 'Escolha uma opção', sections: [{ rows: menuRows }],
@@ -314,7 +310,6 @@ async function send(id, body, actor = 'Natus', buttons = false, contact = null, 
       method: 'POST', headers: { ...metaHeaders, 'Content-Type': 'application/json' },
       body: JSON.stringify({ messaging_product: 'whatsapp', to: id, ...payload }), signal: AbortSignal.timeout(10000),
     });
-    if (link && response.status === 400) return send(id, `${body}\n\n${link.title}: ${link.url}`);
     if (!response.ok) throw new Error(`WhatsApp recusou a mensagem (HTTP ${response.status}).`);
   }
   record(id, actor, body);
@@ -332,15 +327,6 @@ function serveInstitutionPage(res, pathname) {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'unsafe-inline'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
   return res.writeHead(200, { 'Content-Type': mime }).end(readFileSync(new URL('./painel/' + file, import.meta.url)));
-}
-
-function institutionFormUrl(token) {
-  const base = env.NATUS_PUBLIC_URL || env.RENDER_EXTERNAL_URL || (demo ? `http://127.0.0.1:${port}` : null);
-  if (!base) return null;
-  const url = new URL('/cnpj-instituicao', base);
-  if (url.protocol !== 'https:' && !demo) return null;
-  url.hash = token;
-  return url.href;
 }
 
 function advanceInstitution(id, action) {
@@ -460,7 +446,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   const { replies, minimum } = automation;
 
   let replied = false;
-  const respond = async (message, welcome = true, contact = null, list = false, buttons = false, followUp = null, link = null) => {
+  const respond = async (message, welcome = true, contact = null, list = false, buttons = false, followUp = null) => {
     if (replied || (!demo && now() - at > 120000)) return;
     replied = true;
     if (!demo && sabbathAt(now())) return sendSabbathNotice(id);
@@ -472,7 +458,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       if (salutation) reply = greet(message);
       else if (firstContact && welcome) reply = `Olá! ${message}`;
     }
-    if (!await send(id, reply, 'Natus', buttons, contact, list, null, link)) return sendSabbathNotice(id);
+    if (!await send(id, reply, 'Natus', buttons, contact, list)) return sendSabbathNotice(id);
     if (followUp && !await send(id, followUp.text, 'Natus', followUp.buttons)) return sendSabbathNotice(id);
     return true;
   };
@@ -511,9 +497,8 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   if (body === 'school-institution') {
     if (selection !== 'school' || previous?.option !== 1 || previous.step !== schoolProfileStep || previous.status !== 'natus') return;
     db.prepare('UPDATE chats SET step = ? WHERE id = ?').run(schoolIdentityStep, id);
-    const formUrl = institutionFormUrl(schoolIdentity.open(id));
-    const link = formUrl && { title: 'Verificar CNPJ', url: formUrl };
-    await respond(schoolIdentityPrompt, false, null, false, false, null, link);
+    schoolIdentity.open(id);
+    await respond(schoolIdentityPrompt, false);
     return;
   }
   if (institutionStepActive(previous)) {
@@ -526,7 +511,8 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     }
     if (!selection) {
       if (!schoolIdentity.request(id)) schoolIdentity.open(id);
-      const result = await schoolIdentity.verify(id, body);
+      const cnpj = body.trim().replace(/^cnpj(?:\s*[:\-]\s*|\s+)/i, '');
+      const result = await schoolIdentity.verify(id, cnpj);
       await respond(result.message, false, null, false, institutionButtons(result.actions));
       return;
     }

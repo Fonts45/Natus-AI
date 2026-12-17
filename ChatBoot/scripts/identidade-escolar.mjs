@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { formatCnpj, validCnpj } from './cnpj.mjs';
 
 export const schoolIdentityStep = 4;
-export const schoolIdentityPrompt = 'Perfeito! Para identificarmos sua instituição e oferecermos um atendimento mais personalizado, informe o CNPJ da instituição ou mantenedora responsável.';
+export const schoolIdentityPrompt = 'Por favor, informe o *CNPJ* da instituição ou mantenedora da Rede Adventista.';
 export const schoolIdentityActions = {
   verify: { id: 'school-cnpj-support', title: 'Solicitar verificação' },
   retry: { id: 'school-cnpj-retry', title: 'Informar outro CNPJ' },
