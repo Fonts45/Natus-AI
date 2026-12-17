@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { sameSecret, verifyWebhook } from './scripts/verificar-webhook.mjs';
 import { createTracking, formatTrackingTimeline, trackingInvoice, trackingPrompt } from './scripts/rastrear-pedido.mjs';
-import { formatCnpj, getNumericCnpj, validCnpj } from './scripts/cnpj.mjs';
+import { getNumericCnpj, validCnpj } from './scripts/cnpj.mjs';
 import { openExpedition } from './scripts/expedicao.mjs';
 import { createSchoolUniformFlow, isSchoolBuyerChoice, schoolProfilePrompt, schoolProfileStep } from './scripts/uniforme-escolar.mjs';
 import {
@@ -90,7 +90,7 @@ for (const [column, type] of Object.entries({
   tracking_carrier: 'TEXT', tracking_cnpj: 'TEXT', tracking_queued_at: 'INTEGER', custom_minimum_offer: 'INTEGER',
   sabbath_notice: 'TEXT', automation_opt_in: 'INTEGER NOT NULL DEFAULT 0',
   operator_at: 'INTEGER NOT NULL DEFAULT 0',
-  team_institution: 'TEXT', team_cnpj: 'TEXT',
+  team_institution: 'TEXT', team_cnpj: 'TEXT', institution_cnpj_attempts: 'INTEGER NOT NULL DEFAULT 0',
 })) {
   if (!chatColumns.has(column)) db.exec('ALTER TABLE chats ADD COLUMN ' + column + ' ' + type);
 }
@@ -176,10 +176,18 @@ const jobSectors = [
 const jobSectorList = { button: 'Escolha um setor', sections: [{ rows: jobSectors }] };
 const jobSectorPrompt = 'Em qual área você tem experiência profissional?';
 const institutionReviewStep = 5;
+const institutionReviewThreshold = 3;
 const institutionPrompt = 'Por favor, informe o *nome da instituição* e o *CNPJ* da Rede Adventista.';
 const institutionCnpjPattern = /(?<![\p{L}\p{N}])(?:[A-Z0-9]{2}\.[A-Z0-9]{3}\.[A-Z0-9]{3}\/[A-Z0-9]{4}-\d{2}|[A-Z0-9]{12}\d{2}|\d(?:[./-]*\d){5,})(?![\p{L}\p{N}])/iu;
-const invalidInstitutionCnpj = 'O número informado não é um CNPJ válido. Confira o documento da instituição e tente novamente, por favor.';
-const institutionCnpjHint = 'O CNPJ tem 14 caracteres. Confira se digitou todos e envie o CNPJ completo da instituição, por favor.';
+const institutionCnpjRetries = {
+  invalido: 'O número informado não é um CNPJ válido. Confira o documento da instituição e tente novamente, por favor.',
+  divergente: 'O CNPJ informado não corresponde ao nome da instituição no cadastro. Confira os dados e envie a correção, por favor.',
+  'nao-confirmado': 'Ainda não consegui confirmar o vínculo desse CNPJ com a instituição. Confira o número no documento e envie novamente, por favor.',
+};
+const institutionCnpjSecondTry = {
+  invalido: 'O CNPJ tem 14 caracteres. Confira se digitou todos e envie o CNPJ completo da instituição, por favor.',
+  unconfirmed: 'Ainda não consegui confirmar o vínculo entre o CNPJ e a instituição. Confira se algum dígito foi digitado incorretamente e envie o CNPJ novamente, por favor.',
+};
 function institutionFields(body) {
   const candidate = institutionCnpjPattern.exec(body)?.[0] ?? (/^\d[\d./-]*$/.test(body.trim()) ? body.trim() : null);
   const cnpj = validCnpj(candidate);
@@ -332,26 +340,18 @@ function serveInstitutionPage(res, pathname) {
 
 function advanceInstitution(id, action) {
   const request = schoolIdentity.request(id);
-  if (action === schoolIdentityActions.retry.id) {
-    return { message: institutionPrompt, retry: true };
+  if (action === schoolIdentityActions.retry.id || action === schoolIdentityActions.verify.id) {
+    return { message: institutionPrompt };
   }
   if (action === schoolIdentityActions.menu.id) {
     schoolIdentity.close(id);
-    db.prepare('UPDATE chats SET option = NULL, step = 0, team_institution = NULL, team_cnpj = NULL WHERE id = ?').run(id);
+    db.prepare('UPDATE chats SET option = NULL, step = 0, team_institution = NULL, team_cnpj = NULL, institution_cnpj_attempts = 0 WHERE id = ?').run(id);
     return { message: 'Use o cartão de opções já enviado na conversa.', menu: true };
   }
   if (action === schoolIdentityActions.continue.id && request?.outcome === 'aprovado' && schoolIdentity.approved(request.cnpj)) {
     schoolIdentity.close(id);
     db.prepare("UPDATE chats SET status = 'resolvido', step = 0 WHERE id = ?").run(id);
     return { message: 'Continue com o setor de uniformes escolares. A equipe validará a representação institucional antes de compartilhar informações restritas.', contact: true };
-  }
-  if (action === schoolIdentityActions.verify.id && ['nao-confirmado', 'irregular', 'indisponivel', 'limite'].includes(request?.outcome)) {
-    const detail = request.cnpj ? 'CNPJ para verificação institucional: ' + formatCnpj(request.cnpj) : 'Solicitação de verificação institucional.';
-    const indication = request.indication ? ' A consulta encontrou indícios de vínculo adventista que exigem conferência.' : '';
-    record(id, 'Natus', detail + indication);
-    schoolIdentity.close(id);
-    db.prepare("UPDATE chats SET status = 'humano', manual_pause = 1, automation_opt_in = 0, owner = 'WhatsApp Business', alert = 1 WHERE id = ?").run(id);
-    return { message: 'Sua solicitação foi encaminhada à equipe comercial para verificar o vínculo e a representação institucional.' };
   }
   return null;
 }
@@ -368,7 +368,8 @@ const resumeCommand = body => /^natus$/i.test(body.trim());
 const resumeChatbot = (id, operatorAt = null) => db.prepare(`
   UPDATE chats SET status = 'natus', manual_pause = 0, option = NULL, owner = NULL, reminder = 0, alert = 0, step = 0,
     automation_opt_in = CASE WHEN ? IS NULL THEN automation_opt_in ELSE 1 END, operator_at = COALESCE(?, operator_at),
-    tracking_invoice = NULL, tracking_carrier = NULL, tracking_cnpj = NULL, tracking_queued_at = NULL, custom_minimum_offer = NULL WHERE id = ?
+    tracking_invoice = NULL, tracking_carrier = NULL, tracking_cnpj = NULL, tracking_queued_at = NULL, custom_minimum_offer = NULL,
+    team_institution = NULL, team_cnpj = NULL, institution_cnpj_attempts = 0 WHERE id = ?
 `).run(operatorAt, operatorAt, id);
 const isNatuContact = name => /(?:^|[^\p{L}\p{N}])natu(?:vale)?(?=$|[^\p{L}\p{N}])/iu.test(name || '');
 
@@ -423,8 +424,9 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
   const queuedForTeam = previous?.status === 'pendente' &&
     (previous.option === 5 || (previous.option === 4 && previous.step === trackingStep.escalated) || awaitingInstitutionReview);
   const correction = awaitingInstitutionReview && !selection ? institutionFields(body) : null;
-  const approvedCorrection = correction?.institution && correction.cnpj &&
-    schoolIdentity.checkInstitution(correction.institution, correction.cnpj) === 'confirmado';
+  const correctedInstitution = correction?.institution ?? (correction && previous.team_institution);
+  const approvedCorrection = correctedInstitution && correction?.cnpj &&
+    schoolIdentity.checkInstitution(correctedInstitution, correction.cnpj) === 'confirmado';
   if (queuedForTeam && ((!selection && !approvedCorrection) || now() - at > 120000)) return;
   if (!demo) {
     if (now() - at > 120000) return;
@@ -472,7 +474,8 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     if (!await sendContact(option)) return;
     schoolIdentity.close(id);
     db.prepare(`
-      UPDATE chats SET status = 'resolvido', alert = 0, step = 0, team_institution = NULL, team_cnpj = NULL WHERE id = ?
+      UPDATE chats SET status = 'resolvido', alert = 0, step = 0, team_institution = NULL, team_cnpj = NULL,
+        institution_cnpj_attempts = 0 WHERE id = ?
     `).run(id);
   };
   if (approvedCorrection) return completeInstitution(previous.option);
@@ -480,7 +483,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     schoolIdentity.close(id);
     db.prepare(`
       UPDATE chats SET option = ?, status = 'natus', owner = NULL, reminder = 0, alert = 0, step = ?,
-        team_institution = NULL, team_cnpj = NULL WHERE id = ?
+        team_institution = NULL, team_cnpj = NULL, institution_cnpj_attempts = 0 WHERE id = ?
     `).run(option, schoolIdentityStep, id);
     await respond(institutionPrompt, false);
   };
@@ -522,40 +525,35 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     schoolIdentity.close(id);
     const fields = institutionFields(body);
     const cnpj = fields.cnpj ?? previous.team_cnpj;
-    const institution = (request ? fields.institution : null) ?? previous.team_institution;
-    if (fields.invalidCnpj) {
-      db.prepare('UPDATE chats SET team_institution = ?, team_cnpj = NULL WHERE id = ?').run(institution, id);
-      const lastReply = db.prepare("SELECT body FROM messages WHERE chat = ? AND actor = 'Natus' AND internal = 0 ORDER BY id DESC LIMIT 1").get(id)?.body;
-      await respond(lastReply?.endsWith(invalidInstitutionCnpj) ? institutionCnpjHint : invalidInstitutionCnpj, false);
-      return;
-    }
-    if (!institution || !cnpj) {
+    const canUpdateInstitution = fields.cnpj || fields.invalidCnpj || !previous.institution_cnpj_attempts || !previous.team_institution;
+    const institution = (request && canUpdateInstitution ? fields.institution : null) ?? previous.team_institution;
+    const match = fields.invalidCnpj ? 'invalido' : institution && cnpj ? schoolIdentity.checkInstitution(institution, cnpj) : null;
+    if (!match) {
       db.prepare('UPDATE chats SET team_institution = ?, team_cnpj = ? WHERE id = ?').run(institution, cnpj, id);
       const prompt = institution ? 'Qual é o *CNPJ* da instituição da Rede Adventista?' :
         cnpj ? 'Qual é o *nome da instituição* da Rede Adventista?' : institutionPrompt;
       await respond(prompt, false);
       return;
     }
-    const match = schoolIdentity.checkInstitution(institution, cnpj);
     if (match === 'confirmado') return completeInstitution(previous.option);
-    if (match === 'nao-confirmado') {
+    const attempts = previous.institution_cnpj_attempts + 1;
+    if (attempts >= institutionReviewThreshold) {
       db.prepare(`
         UPDATE chats SET status = 'pendente', owner = NULL, alert = 1, step = ?,
-          team_institution = NULL, team_cnpj = NULL WHERE id = ?
-      `).run(institutionReviewStep, id);
-      await respond('Ainda não conseguimos confirmar o vínculo entre a instituição e o CNPJ informado. Vou encaminhar os dados para nossa equipe conferir. Por favor, aguarde.', false);
+          team_institution = ?, team_cnpj = NULL, institution_cnpj_attempts = ? WHERE id = ?
+      `).run(institutionReviewStep, institution, attempts, id);
+      await respond('Ainda não consegui confirmar o CNPJ da instituição. Vou encaminhar os dados à nossa equipe para conferência. Por favor, aguarde o retorno.', false);
       return;
     }
-    db.prepare('UPDATE chats SET team_institution = ?, team_cnpj = NULL WHERE id = ?')
-      .run(match === 'invalido' ? institution : null, id);
-    await respond(match === 'invalido'
-      ? invalidInstitutionCnpj
-      : 'O nome da instituição e o CNPJ informado não correspondem no cadastro. Confira os dois dados e envie novamente, por favor.', false);
+    db.prepare('UPDATE chats SET team_institution = ?, team_cnpj = NULL, institution_cnpj_attempts = ? WHERE id = ?')
+      .run(institution, attempts, id);
+    const retry = attempts === 1 ? institutionCnpjRetries[match] : institutionCnpjSecondTry[match === 'invalido' ? 'invalido' : 'unconfirmed'];
+    await respond(retry, false);
     return;
   }
   if (collectingInstitution) {
     schoolIdentity.close(id);
-    db.prepare('UPDATE chats SET team_institution = NULL, team_cnpj = NULL WHERE id = ?').run(id);
+    db.prepare('UPDATE chats SET team_institution = NULL, team_cnpj = NULL, institution_cnpj_attempts = 0 WHERE id = ?').run(id);
   }
 
   const closing = /^(?:(?:nao|oi|ola|bom dia|boa tarde|boa noite|ok|certo|beleza|entendi|perfeito|ta bom|tudo certo) )*(?:(?:muito )?obrigad[oa]|valeu|agradeco|gratidao)(?: (?:mesmo|pela ajuda|pelo atendimento|pelo retorno|pelas informacoes|por tudo|bom dia|boa tarde|boa noite))*$/;
