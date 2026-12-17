@@ -74,7 +74,9 @@ Em **Configurações → Instituições autorizadas**, cadastre o CNPJ completo,
 
 Em **Uniformes Escolares → Instituição da Rede** e **Uniforme da Equipe**, o Natus pede o nome e o CNPJ na própria conversa do WhatsApp. O contato do setor é enviado quando os dados correspondem a uma instituição aprovada no cadastro ou verificada em fonte oficial. O IPAE é reconhecido pelo CNPJ da filial informado no Diário Oficial do RJ. Nas duas primeiras tentativas com CNPJ inválido ou sem vínculo confirmado, o Natus pede uma correção. A terceira tentativa sem confirmação encaminha a conversa para a equipe. Se o cliente corrigir os dados antes da intervenção da equipe, o Natus pode retomar o fluxo. A equipe comercial verifica a representação institucional antes de fornecer informações restritas.
 
-O cadastro aprovado fica no SQLite do Natus. Configure `NATUS_DATA_DIR` em armazenamento persistente para manter a base entre reinícios.
+O CAIT (Colégio Adventista de Itaboraí) é reconhecido pelo CNPJ da filial conferido na Econodata e pelo cadastro da escola na Educação Adventista. Para outras filiais de mantenedoras documentadas pela Rede, o Natus consulta o CNPJ completo e confere a situação ativa, o nome da unidade e a atividade educacional. Se a consulta estiver indisponível, a tentativa fica disponível para reenvio sem contar como erro do cliente.
+
+Por padrão, a consulta usa o serviço público Minha Receita. Para priorizar a API oficial da Econodata, configure `NATUS_ECONODATA_TOKEN` com uma chave de consulta da conta autorizada. A Econodata pode cobrar as consultas, e o serviço público fica disponível como alternativa. O cadastro aprovado fica no SQLite do Natus. Configure `NATUS_DATA_DIR` em armazenamento persistente para manter a base entre reinícios.
 
 ### Painel de expedição
 

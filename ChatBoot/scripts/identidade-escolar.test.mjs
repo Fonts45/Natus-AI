@@ -69,22 +69,65 @@ test('consulta cadastro ativo e só confirma CNPJ integral aprovado', async t =>
   assert.equal(identity.chatFor(token), undefined);
 });
 
-test('confere o nome da instituição com o CNPJ completo nos atendimentos de uniformes', t => {
+test('confere o nome da instituição com o CNPJ completo nos atendimentos de uniformes', async t => {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   const identity = createSchoolIdentity(db);
-  assert.equal(identity.checkInstitution('IPAE', '73.686.370/0012-50'), 'confirmado');
-  assert.equal(identity.checkInstitution('Instituto Petropolitano Adventista de Ensino', '73686370001250'), 'confirmado');
-  assert.equal(identity.checkInstitution('Colégio Adventista de outra cidade', '73686370001250'), 'divergente');
-  assert.equal(identity.checkInstitution('IPAE', '73.686.370/0013-31'), 'nao-confirmado');
-  assert.equal(identity.checkInstitution('IPAE', '73.686.370/0012-51'), 'invalido');
+  assert.equal(await identity.checkInstitution('IPAE', '73.686.370/0012-50'), 'confirmado');
+  assert.equal(await identity.checkInstitution('Instituto Petropolitano Adventista de Ensino', '73686370001250'), 'confirmado');
+  assert.equal(await identity.checkInstitution('Colégio Adventista de outra cidade', '73686370001250'), 'divergente');
+  assert.equal(await identity.checkInstitution('CAIT', '73.686.370/0192-06'), 'confirmado');
+  assert.equal(await identity.checkInstitution('Colégio Adventista Itaboraí', '73686370019206'), 'confirmado');
+  assert.equal(await identity.checkInstitution('CAIT', '73686370001250'), 'divergente');
+  assert.equal(await identity.checkInstitution('CAIT', '02.781.113/0001-05'), 'nao-confirmado');
+  assert.equal(await identity.checkInstitution('IPAE', '73.686.370/0012-51'), 'invalido');
 
   const record = { cnpj: numeric, institution: 'Colégio de teste', maintainer: 'Mantenedora de teste',
     city: 'São Paulo', uf: 'SP', status: 'aprovado' };
   identity.save(record, 'Equipe de teste');
-  assert.equal(identity.checkInstitution('  COLEGIO de TESTE ', numeric), 'confirmado');
-  assert.equal(identity.checkInstitution('Mantenedora de teste', numeric), 'confirmado');
-  assert.equal(identity.checkInstitution('IPAE', numeric), 'divergente');
+  assert.equal(await identity.checkInstitution('  COLEGIO de TESTE ', numeric), 'confirmado');
+  assert.equal(await identity.checkInstitution('Mantenedora de teste', numeric), 'confirmado');
+  assert.equal(await identity.checkInstitution('IPAE', numeric), 'divergente');
   identity.save({ ...record, cnpj: '73686370001250', status: 'revogado' }, 'Equipe de teste');
-  assert.equal(identity.checkInstitution('IPAE', '73686370001250'), 'nao-confirmado');
+  assert.equal(await identity.checkInstitution('IPAE', '73686370001250'), 'nao-confirmado');
+});
+
+test('consulta a filial exata, confere atividade e usa a fonte pública se a Econodata falhar', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  const cnpj = '73686370019893';
+  const name = 'Escola Adventista da Serra';
+  const identity = createSchoolIdentity(db, { econodataToken: 'token-simulado' });
+  let econodataStatus = 200;
+  let returnedCnpj = cnpj;
+  let publicStatus = 200;
+  let activity = 8513900;
+  let cadastralStatus = 2;
+  const lookup = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const endpoint = new URL(url);
+    if (endpoint.origin === 'https://api.econodata.com.br') {
+      assert.equal(endpoint.pathname, '/v4/companies/search');
+      assert.equal(endpoint.searchParams.get('cnpj'), cnpj);
+      assert.equal(options.headers.Authorization, 'Bearer token-simulado');
+      return Response.json({ empresa: { cnpj: returnedCnpj, cadastro: {
+        nomeFantasia: name, situacao: 'ATIVA', cnaePrimario: { codigo: 'P-8513-9/00' },
+      } } }, { status: econodataStatus });
+    }
+    assert.equal(url, 'https://minhareceita.org/' + cnpj);
+    assert.equal(options.headers.Authorization, undefined);
+    return Response.json({ cnpj, nome_fantasia: name, situacao_cadastral: cadastralStatus, cnae_fiscal: activity }, { status: publicStatus });
+  });
+  assert.equal(await identity.checkInstitution(name, cnpj), 'confirmado');
+  assert.equal(lookup.mock.callCount(), 1);
+  assert.equal(await identity.checkInstitution('CAIT', cnpj), 'divergente');
+  returnedCnpj = '73686370019206';
+  assert.equal(await identity.checkInstitution(name, cnpj), 'confirmado');
+  econodataStatus = 429;
+  activity = 4711301;
+  assert.equal(await identity.checkInstitution(name, cnpj), 'nao-confirmado');
+  activity = 8513900;
+  cadastralStatus = 4;
+  assert.equal(await identity.checkInstitution(name, cnpj), 'nao-confirmado');
+  publicStatus = 503;
+  assert.equal(await identity.checkInstitution(name, cnpj), 'indisponivel');
 });

@@ -17,14 +17,56 @@ const safeText = (value, size = 180) => typeof value === 'string'
   ? value.replace(/[\u0000-\u001f\u007f*_~`]/g, ' ').trim().slice(0, size) : '';
 const normalized = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const institutionName = value => normalized(value).replace(/[^a-z0-9]+/g, ' ').trim();
+const schoolName = value => institutionName(value).replace(/\b(?:da|das|de|do|dos)\b\s*/g, '').trim();
 // O Diário Oficial do RJ de 05/10/2026, p. 19, relaciona a filial ao colégio e ao nome anterior.
 const knownInstitutions = new Map([
   ['73686370001250', [
     'IPAE', 'Instituto Petropolitano Adventista de Ensino', 'Colégio Adventista de Petrópolis',
     'Colégio Adventista de Petrópolis/RJ Campus Residencial',
   ]],
+  // Econodata (CNPJ da filial) e Educação Adventista (itaborai.educacaoadventista.org.br).
+  ['73686370019206', ['CAIT', 'Colégio Adventista de Itaboraí']],
 ]);
+// Raízes de mantenedoras documentadas em editais publicados pela Educação Adventista.
+const adventistMaintainerRoots = new Set(['73686370', '76726884', '60833910', '87115838']);
 const digest = token => createHash('sha256').update(token).digest('hex');
+
+async function lookupInstitution(cnpj, econodataToken) {
+  if (econodataToken) {
+    try {
+      const url = new URL('https://api.econodata.com.br/v4/companies/search');
+      url.searchParams.set('cnpj', cnpj);
+      url.searchParams.set('campos', 'cadastro.nomeFantasia,cadastro.situacao,cadastro.cnaePrimario');
+      const response = await fetch(url.href, {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${econodataToken}` },
+        redirect: 'error', signal: AbortSignal.timeout(1800),
+      });
+      if (response.ok) {
+        const data = (await response.json())?.empresa;
+        const record = data?.cadastro;
+        if (validCnpj(data?.cnpj) === cnpj && record?.situacao &&
+            (record.situacao !== 'ATIVA' || (record.nomeFantasia && record.cnaePrimario?.codigo))) {
+          return { active: record.situacao === 'ATIVA', name: safeText(record.nomeFantasia), cnae: record.cnaePrimario?.codigo };
+        }
+      }
+    } catch {
+      // O atendimento pode seguir pela fonte pública quando a Econodata estiver indisponível.
+    }
+  }
+  try {
+    const response = await fetch('https://minhareceita.org/' + cnpj, {
+      headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(2500),
+    });
+    if (response.status === 404) return { active: false };
+    if (!response.ok) return null;
+    const data = await response.json();
+    const status = Number(data?.situacao_cadastral);
+    if (validCnpj(data?.cnpj) !== cnpj || !cadastralStatuses.includes(status)) return null;
+    return { active: status === 2, name: safeText(data.nome_fantasia), cnae: data.cnae_fiscal };
+  } catch {
+    return null;
+  }
+}
 
 async function cadastralLookup(cnpj) {
   try {
@@ -51,7 +93,7 @@ async function cadastralLookup(cnpj) {
   }
 }
 
-export function createSchoolIdentity(db) {
+export function createSchoolIdentity(db, { econodataToken } = {}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS school_institutions (
       cnpj TEXT PRIMARY KEY, institution TEXT NOT NULL, maintainer TEXT NOT NULL, city TEXT NOT NULL, uf TEXT NOT NULL,
@@ -114,16 +156,24 @@ export function createSchoolIdentity(db) {
     approved(cnpj) {
       return institution(cnpj)?.status === 'aprovado';
     },
-    checkInstitution(name, input) {
+    async checkInstitution(name, input) {
       const cnpj = validCnpj(input);
       if (!cnpj) return 'invalido';
       const registered = institution(cnpj);
       const knownNames = knownInstitutions.get(cnpj);
-      if (registered ? registered.status !== 'aprovado' : !knownNames) return 'nao-confirmado';
-      const submittedName = institutionName(name);
-      const names = [registered?.institution, registered?.maintainer, ...(knownNames ?? [])];
-      if (submittedName && names.some(value => value && institutionName(value) === submittedName)) return 'confirmado';
-      return 'divergente';
+      if (registered && registered.status !== 'aprovado') return 'nao-confirmado';
+      const submittedName = schoolName(name);
+      if (registered || knownNames) {
+        const names = [registered?.institution, registered?.maintainer, ...(knownNames ?? [])];
+        return submittedName && names.some(value => value && schoolName(value) === submittedName) ? 'confirmado' : 'divergente';
+      }
+      if (!adventistMaintainerRoots.has(cnpj.slice(0, 8))) return 'nao-confirmado';
+      const record = await lookupInstitution(cnpj, econodataToken);
+      if (!record) return 'indisponivel';
+      if (!record.active || !/^85/.test(String(record.cnae).replace(/\D/g, ''))) return 'nao-confirmado';
+      const tradeName = schoolName(record.name);
+      if (!/\badventista\b/.test(tradeName) || !/\b(?:colegio|escola|centro|instituto|educacao|faculdade|universidade)\b/.test(tradeName)) return 'nao-confirmado';
+      return tradeName === submittedName ? 'confirmado' : 'divergente';
     },
     async verify(chat, input) {
       const cnpj = validCnpj(input);

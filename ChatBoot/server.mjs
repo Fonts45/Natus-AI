@@ -95,7 +95,7 @@ for (const [column, type] of Object.entries({
   if (!chatColumns.has(column)) db.exec('ALTER TABLE chats ADD COLUMN ' + column + ' ' + type);
 }
 const welcomeMenuPrompt = 'Para iniciarmos seu atendimento, selecione uma das opções abaixo:';
-const schoolIdentity = createSchoolIdentity(db);
+const schoolIdentity = createSchoolIdentity(db, { econodataToken: env.NATUS_ECONODATA_TOKEN?.trim() });
 if (!chatColumns.has('welcome_menu_sent')) {
   db.exec('BEGIN IMMEDIATE');
   try {
@@ -425,9 +425,11 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     (previous.option === 5 || (previous.option === 4 && previous.step === trackingStep.escalated) || awaitingInstitutionReview);
   const correction = awaitingInstitutionReview && !selection ? institutionFields(body) : null;
   const correctedInstitution = correction?.institution ?? (correction && previous.team_institution);
+  if (queuedForTeam && now() - at > 120000) return;
+  if (queuedForTeam && !selection && (!correctedInstitution || !correction?.cnpj || (!demo && (sabbathAt(now()) || sabbathAt(at))))) return;
   const approvedCorrection = correctedInstitution && correction?.cnpj &&
-    schoolIdentity.checkInstitution(correctedInstitution, correction.cnpj) === 'confirmado';
-  if (queuedForTeam && ((!selection && !approvedCorrection) || now() - at > 120000)) return;
+    await schoolIdentity.checkInstitution(correctedInstitution, correction.cnpj) === 'confirmado';
+  if (queuedForTeam && !selection && !approvedCorrection) return;
   if (!demo) {
     if (now() - at > 120000) return;
     if (sabbathAt(now())) return sendSabbathNotice(id);
@@ -527,7 +529,7 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
     const cnpj = fields.cnpj ?? previous.team_cnpj;
     const canUpdateInstitution = fields.cnpj || fields.invalidCnpj || !previous.institution_cnpj_attempts || !previous.team_institution;
     const institution = (request && canUpdateInstitution ? fields.institution : null) ?? previous.team_institution;
-    const match = fields.invalidCnpj ? 'invalido' : institution && cnpj ? schoolIdentity.checkInstitution(institution, cnpj) : null;
+    const match = fields.invalidCnpj ? 'invalido' : institution && cnpj ? await schoolIdentity.checkInstitution(institution, cnpj) : null;
     if (!match) {
       db.prepare('UPDATE chats SET team_institution = ?, team_cnpj = ? WHERE id = ?').run(institution, cnpj, id);
       const prompt = institution ? 'Qual é o *CNPJ* da instituição da Rede Adventista?' :
@@ -536,6 +538,11 @@ async function incoming(id, body, manual = false, profileName = null, at = now()
       return;
     }
     if (match === 'confirmado') return completeInstitution(previous.option);
+    if (match === 'indisponivel') {
+      db.prepare('UPDATE chats SET team_institution = ?, team_cnpj = NULL WHERE id = ?').run(institution, id);
+      await respond('A consulta ao cadastro está temporariamente indisponível. Por favor, reenvie o CNPJ da instituição em alguns instantes.', false);
+      return;
+    }
     const attempts = previous.institution_cnpj_attempts + 1;
     if (attempts >= institutionReviewThreshold) {
       db.prepare(`
