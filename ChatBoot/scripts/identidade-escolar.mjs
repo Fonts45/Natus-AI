@@ -2,7 +2,6 @@ import { createHash, randomBytes } from 'node:crypto';
 import { formatCnpj, validCnpj } from './cnpj.mjs';
 
 export const schoolIdentityStep = 4;
-export const schoolIdentityPrompt = 'Por favor, informe o *CNPJ* da instituição ou mantenedora da Rede Adventista.';
 export const schoolIdentityActions = {
   verify: { id: 'school-cnpj-support', title: 'Solicitar verificação' },
   retry: { id: 'school-cnpj-retry', title: 'Informar outro CNPJ' },
@@ -19,7 +18,7 @@ const safeText = (value, size = 180) => typeof value === 'string'
 const normalized = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const institutionName = value => normalized(value).replace(/[^a-z0-9]+/g, ' ').trim();
 // O Diário Oficial do RJ de 05/10/2026, p. 19, relaciona a filial ao colégio e ao nome anterior.
-const knownTeamInstitutions = new Map([
+const knownInstitutions = new Map([
   ['73686370001250', [
     'IPAE', 'Instituto Petropolitano Adventista de Ensino', 'Colégio Adventista de Petrópolis',
     'Colégio Adventista de Petrópolis/RJ Campus Residencial',
@@ -115,11 +114,11 @@ export function createSchoolIdentity(db) {
     approved(cnpj) {
       return institution(cnpj)?.status === 'aprovado';
     },
-    checkTeamInstitution(name, input) {
+    checkInstitution(name, input) {
       const cnpj = validCnpj(input);
       if (!cnpj) return 'invalido';
       const registered = institution(cnpj);
-      const knownNames = knownTeamInstitutions.get(cnpj);
+      const knownNames = knownInstitutions.get(cnpj);
       if (registered ? registered.status !== 'aprovado' : !knownNames) return 'nao-confirmado';
       const submittedName = institutionName(name);
       const names = [registered?.institution, registered?.maintainer, ...(knownNames ?? [])];

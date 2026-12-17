@@ -72,11 +72,9 @@ Cadastre as cinco variáveis `META_*` da tabela no ambiente do serviço. Em `NAT
 
 Em **Configurações → Instituições autorizadas**, cadastre o CNPJ completo, o nome, a mantenedora quando aplicável, o município e a UF. Marque **Aprovado** após conferir o vínculo da unidade ou mantenedora. O painel registra a data e a conta administrativa que salvou a decisão.
 
-Em **Uniformes Escolares → Instituição da Rede**, o cliente informa o CNPJ na própria conversa do WhatsApp. O servidor consulta a BrasilAPI, confere o CNPJ inteiro no cadastro de instituições e disponibiliza o contato de Uniforme Escolar após a confirmação. A equipe comercial verifica a representação institucional antes de fornecer informações restritas.
+Em **Uniformes Escolares → Instituição da Rede** e **Uniforme da Equipe**, o Natus pede o nome e o CNPJ na própria conversa do WhatsApp. O contato do setor é enviado quando os dados correspondem a uma instituição aprovada no cadastro ou verificada em fonte oficial. O IPAE é reconhecido pelo CNPJ da filial informado no Diário Oficial do RJ. Cadastros sem vínculo confirmado seguem para a equipe, e o Natus pode retomar o fluxo se o cliente enviar os dois dados corrigidos. A equipe comercial verifica a representação institucional antes de fornecer informações restritas.
 
-Em **Uniforme da Equipe**, o Natus pede o nome e o CNPJ na própria conversa. O contato do setor é enviado quando o par corresponde a uma instituição previamente cadastrada e aprovada ou verificada em fonte oficial. O IPAE é reconhecido pelo CNPJ da filial informado no Diário Oficial do RJ. Cadastros sem vínculo confirmado seguem para a equipe.
-
-A BrasilAPI dispensa chave. O cadastro aprovado fica no SQLite do Natus. Configure `NATUS_DATA_DIR` em armazenamento persistente para manter a base entre reinícios.
+O cadastro aprovado fica no SQLite do Natus. Configure `NATUS_DATA_DIR` em armazenamento persistente para manter a base entre reinícios.
 
 ### Painel de expedição
 
